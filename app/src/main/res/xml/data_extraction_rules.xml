@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cloud backup + device transfer rules (API 31+). Same note as
-     backup_rules.xml: revisit the moment Password Manager / encrypted
-     storage exist. -->
+<!-- Android 12+ (android:dataExtractionRules). Same rule as backup_rules.xml:
+     the DataStore file holds the PDL AI API key, so it never leaves the
+     device through cloud backup or device-to-device transfer. -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="file" path="datastore/" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="file" path="datastore/" />
     </device-transfer>
 </data-extraction-rules>

@@ -63,7 +63,8 @@ fun SurfFountainNavGraph(navController: NavHostController = rememberNavControlle
                 onBack = { navController.popBackStack() },
                 onNavigateToSearchEngine = { navController.navigate(Destination.SearchEngine.route) },
                 onNavigateToAbout = { navController.navigate(Destination.About.route) },
-                onNavigateToBookmarks = { navController.navigate(Destination.Bookmarks.route) }
+                onNavigateToBookmarks = { navController.navigate(Destination.Bookmarks.route) },
+                onNavigateToPdlAi = { navController.navigate(Destination.PdlAi.route) }
             )
         }
         composable(Destination.SearchEngine.route) {

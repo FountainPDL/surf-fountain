@@ -14,6 +14,9 @@ RUN_ID="$(gh run list --workflow=ci.yml --branch="$BRANCH" --limit 1 --json data
 echo "Watching run $RUN_ID — Ctrl+C stops watching only, the build itself keeps going on GitHub."
 gh run watch "$RUN_ID" --exit-status
 
-mkdir -p ./downloads
-gh run download "$RUN_ID" --dir ./downloads
-echo "Debug APK and lint/test reports are in ./downloads"
+# Outside the repo on purpose: downloading into the working tree got APKs and
+# reports committed by `git add -A`.
+OUT="$HOME/sf-artifacts/run-$RUN_ID"
+mkdir -p "$OUT"
+gh run download "$RUN_ID" --dir "$OUT"
+echo "Debug APK and lint/test reports are in $OUT"

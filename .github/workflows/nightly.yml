@@ -24,6 +24,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Full history + tags: the "new commits since the last nightly"
+          # check below needs the nightly tag, which a default shallow
+          # checkout never fetches (so it always thought something changed).
+          fetch-depth: 0
 
       - name: Check for new commits since last nightly tag
         id: changes

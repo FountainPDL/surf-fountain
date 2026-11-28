@@ -11,23 +11,21 @@ import com.surffountain.browser.privacy.AdBlockEngine
 import java.io.ByteArrayInputStream
 
 /**
- * Phase 0 policy (still true): let the WebView handle http/https itself,
- * hand any other scheme (tel:, mailto:, market:, intent:, ...) to the OS.
+ * Policy: let the WebView handle http/https itself, hand any other scheme
+ * (tel:, mailto:, market:, intent:, ...) to the OS.
  *
  * Shields: [shouldInterceptRequest] runs on a background thread (WebView's
- * own contract, not a choice made here) for every sub-resource a page
- * loads. Main-frame navigations are never blocked here — only a site's own
- * sub-resources — so typing a tracker's domain directly still loads
- * something instead of a blank page.
+ * own contract) for every sub-resource a page loads. Main-frame navigations
+ * are never blocked here, only a site's own sub-resources.
  *
- * Downloads: a URL ending in a well-known download-only extension (.pdf,
- * .zip, .apk, ...) is intercepted here, BEFORE the WebView ever attempts
- * to navigate to it. That's the fix for the black-screen/reload-loop bug —
- * letting WebView actually start "loading" a URL that's really a file
- * download (rather than a page) is what left it stuck showing nothing.
- * setDownloadListener (BrowserScreen) remains the fallback for downloads
- * that only reveal themselves via a Content-Disposition header — a
- * dynamic URL with no file extension in the path.
+ * Downloads: a URL ending in a well-known download-only extension is
+ * intercepted BEFORE the WebView navigates to it (that is what fixed the
+ * black-screen / reload-loop bug). setDownloadListener (BrowserScreen) stays
+ * as the fallback for downloads only revealed by a Content-Disposition header.
+ *
+ * Back/forward: every history change is pushed to the listener so the UI never
+ * has to poll the WebView (polling from Compose is what left the buttons
+ * permanently disabled).
  */
 class SurfFountainWebViewClient(
     private val listener: WebViewEventListener,
@@ -38,12 +36,31 @@ class SurfFountainWebViewClient(
 
     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)
-        url?.let(listener::onPageStarted)
+        if (url == null || url == BLANK_URL) return
+        listener.onPageStarted(url)
     }
 
     override fun onPageFinished(view: WebView?, url: String?) {
         super.onPageFinished(view, url)
+        if (url == BLANK_URL) {
+            // The blank page only exists to wipe the reused WebView for a new
+            // tab; drop its history so it is never a back-target.
+            view?.clearHistory()
+            notifyNavigationState(view)
+            return
+        }
         url?.let { listener.onPageFinished(it, view?.title) }
+        notifyNavigationState(view)
+    }
+
+    override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+        super.doUpdateVisitedHistory(view, url, isReload)
+        notifyNavigationState(view)
+    }
+
+    private fun notifyNavigationState(view: WebView?) {
+        if (view == null) return
+        listener.onNavigationStateChanged(view.canGoBackIgnoringBlank(), view.canGoForward())
     }
 
     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
@@ -70,14 +87,51 @@ class SurfFountainWebViewClient(
                     false
                 }
             }
+            // Handled by the WebView itself.
+            "about", "data", "blob", "javascript", "file" -> false
+            "intent" -> {
+                openIntentUri(view, uri.toString())
+                true
+            }
             else -> {
                 try {
                     view?.context?.startActivity(Intent(Intent.ACTION_VIEW, uri))
                 } catch (_: ActivityNotFoundException) {
                     // No app can handle it — silently ignore rather than crash.
+                } catch (_: SecurityException) {
+                    // Same: an app refused the hand-off; never crash the browser.
                 }
                 true
             }
+        }
+    }
+
+    /**
+     * intent:// links (used by sites to open their own app). Parsed with the
+     * standard hardening: BROWSABLE category only, no explicit component, no
+     * selector, so a web page can never target an arbitrary internal
+     * activity. If nothing can handle it, the page's own browser_fallback_url
+     * is loaded instead.
+     */
+    private fun openIntentUri(view: WebView?, url: String) {
+        if (view == null) return
+        try {
+            val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+            intent.addCategory(Intent.CATEGORY_BROWSABLE)
+            intent.component = null
+            intent.selector = null
+            view.context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            val fallback = try {
+                Intent.parseUri(url, Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url")
+            } catch (_: Exception) {
+                null
+            }
+            if (!fallback.isNullOrBlank() && (fallback.startsWith("https://") || fallback.startsWith("http://"))) {
+                view.loadUrl(fallback)
+            }
+        } catch (_: Exception) {
+            // Malformed intent URI or a refused hand-off: ignore, never crash.
         }
     }
 

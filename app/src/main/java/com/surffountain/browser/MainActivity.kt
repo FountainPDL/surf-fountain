@@ -1,6 +1,7 @@
 package com.surffountain.browser
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -9,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.surffountain.browser.browser.BrowserViewModel
 import com.surffountain.browser.data.preferences.AppTheme
 import com.surffountain.browser.settings.SettingsViewModel
 import com.surffountain.browser.ui.navigation.SurfFountainNavGraph
@@ -30,12 +33,20 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    // Same instance the nav graph gets from hiltViewModel(): both are scoped
+    // to this Activity.
+    private val browserViewModel: BrowserViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Must run before super.onCreate() per the splashscreen library's
         // documented order.
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // A link tapped in another app. Skipped when the Activity is being
+        // recreated, so a rotation does not open the same link twice.
+        if (savedInstanceState == null) handleViewIntent(intent)
 
         setContent {
             val settingsViewModel: SettingsViewModel = hiltViewModel()
@@ -65,6 +76,21 @@ class MainActivity : ComponentActivity() {
             SurfFountainTheme(darkTheme = darkTheme) {
                 SurfFountainNavGraph()
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleViewIntent(intent)
+    }
+
+    /** Opens an http(s) link from another app in a new tab. */
+    private fun handleViewIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val url = intent.dataString ?: return
+        if (url.startsWith("https://") || url.startsWith("http://")) {
+            browserViewModel.openExternalUrl(url)
         }
     }
 }

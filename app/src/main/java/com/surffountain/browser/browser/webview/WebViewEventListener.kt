@@ -17,4 +17,6 @@ interface WebViewEventListener {
     /** A sub-resource request was blocked by Shields. Called off the main
      *  thread — see SurfFountainWebViewClient.shouldInterceptRequest. */
     fun onRequestBlocked(host: String)
+    /** The WebView's back/forward availability changed. Main thread. */
+    fun onNavigationStateChanged(canGoBack: Boolean, canGoForward: Boolean)
 }

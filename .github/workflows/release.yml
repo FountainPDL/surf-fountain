@@ -87,6 +87,10 @@ jobs:
       - name: Create GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Passed through the environment, never interpolated into the shell
+          # script: release notes are free text, and ${{ }} inside run: would
+          # let a note containing quotes or $(...) run as shell.
+          RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
         run: |
           if [ "${{ github.ref_type }}" = "tag" ]; then
             TAG="${{ github.ref_name }}"
@@ -98,5 +102,5 @@ jobs:
           gh release create "$TAG" \
             app/build/outputs/apk/release/*.apk \
             --title "Surf Fountain ${{ steps.version.outputs.version_name }} (build ${{ github.run_number }})" \
-            --notes "${{ github.event.inputs.release_notes || 'Automated release build.' }}" \
+            --notes "${RELEASE_NOTES:-Automated release build.}" \
             $EXTRA_FLAG

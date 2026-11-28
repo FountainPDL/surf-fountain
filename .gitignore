@@ -29,3 +29,15 @@ captures/
 
 # Termux / shell
 *.bak
+
+# Build artifacts pulled down by scripts/build.sh must never be committed
+# (four APKs of ~9 MB each and lint reports were, via `git add -A`).
+downloads/
+reports-*/
+*.apk
+*.aab
+
+# One-off delivery scripts are applied and thrown away, not tracked.
+/sf-*.sh
+/apply-*.sh
+/fix-*.sh

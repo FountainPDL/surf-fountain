@@ -1,6 +1,8 @@
 package com.surffountain.browser.browser
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,9 +37,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -46,6 +50,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.surffountain.browser.R
 
+/**
+ * The bottom toolbar. Back / Forward / Home / Reload live in the overflow
+ * menu's top icon row (see BrowserScreen), so the bar itself is just: the
+ * address field, bookmark star, tab count, menu.
+ *
+ * The field is focus-aware:
+ *  - not focused: shows the current page URL (kept in sync with the page);
+ *  - focused: selects the whole URL so typing replaces it, hides the other
+ *    buttons so the field expands to the full width, and — crucially — never
+ *    overwrites what is being typed when the page's URL changes underneath.
+ */
 @Composable
 fun AddressBar(
     displayUrl: String,
@@ -53,79 +68,67 @@ fun AddressBar(
     isLoading: Boolean,
     progress: Int,
     isBookmarked: Boolean,
+    canBookmark: Boolean,
     tabCount: Int,
-    canGoBack: Boolean,
-    canGoForward: Boolean,
     shieldsEnabled: Boolean,
     blockedCount: Int,
     onSubmit: (String) -> Unit,
     onToggleBookmark: () -> Unit,
     onTabsClick: () -> Unit,
-    onBack: () -> Unit,
-    onForward: () -> Unit,
-    onHome: () -> Unit,
-    onReload: () -> Unit,
+    onReloadOrStop: () -> Unit,
     onMenuClick: () -> Unit,
     onShieldsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    var isFocused by remember { mutableStateOf(false) }
 
     Column(modifier = modifier) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp)
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
         ) {
-            IconButton(onClick = onBack, enabled = canGoBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
-                    tint = if (canGoBack) colorScheme.onSurface else colorScheme.onSurface.copy(alpha = 0.3f)
-                )
-            }
-            IconButton(onClick = onForward, enabled = canGoForward) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = stringResource(R.string.action_forward),
-                    tint = if (canGoForward) colorScheme.onSurface else colorScheme.onSurface.copy(alpha = 0.3f)
-                )
-            }
-            IconButton(onClick = onHome) {
-                Icon(
-                    Icons.Filled.Home,
-                    contentDescription = stringResource(R.string.nav_home),
-                    tint = colorScheme.onSurface
-                )
-            }
-
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = colorScheme.surfaceVariant,
-                modifier = Modifier.weight(1f).height(42.dp)
+                modifier = Modifier.weight(1f).height(44.dp)
             ) {
                 AddressField(
                     displayUrl = displayUrl,
                     isSecure = isSecure,
+                    isFocused = isFocused,
+                    isLoading = isLoading,
                     shieldsEnabled = shieldsEnabled,
                     blockedCount = blockedCount,
+                    onFocusChange = { isFocused = it },
                     onSubmit = onSubmit,
                     onShieldsClick = onShieldsClick,
-                    onReload = onReload
+                    onReloadOrStop = onReloadOrStop
                 )
             }
 
-            IconButton(onClick = onToggleBookmark) {
-                Icon(
-                    Icons.Filled.Star,
-                    contentDescription = stringResource(
-                        if (isBookmarked) R.string.action_remove_bookmark else R.string.action_add_bookmark
-                    ),
-                    tint = if (isBookmarked) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.4f)
-                )
-            }
-            TabCountButtonSimple(count = tabCount, onClick = onTabsClick, tint = colorScheme.onSurface)
-            IconButton(onClick = onMenuClick) {
-                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.settings_title), tint = colorScheme.onSurface)
+            if (!isFocused) {
+                IconButton(onClick = onToggleBookmark, enabled = canBookmark) {
+                    Icon(
+                        Icons.Filled.Star,
+                        contentDescription = stringResource(
+                            if (isBookmarked) R.string.action_remove_bookmark else R.string.action_add_bookmark
+                        ),
+                        tint = when {
+                            isBookmarked -> colorScheme.primary
+                            canBookmark -> colorScheme.onSurface.copy(alpha = 0.5f)
+                            else -> colorScheme.onSurface.copy(alpha = 0.2f)
+                        }
+                    )
+                }
+                TabCountButton(count = tabCount, onClick = onTabsClick, tint = colorScheme.onSurface)
+                IconButton(onClick = onMenuClick) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.settings_title),
+                        tint = colorScheme.onSurface
+                    )
+                }
             }
         }
 
@@ -141,22 +144,18 @@ fun AddressBar(
 }
 
 @Composable
-private fun TabCountButtonSimple(count: Int, onClick: () -> Unit, tint: Color) {
+private fun TabCountButton(count: Int, onClick: () -> Unit, tint: Color) {
     IconButton(onClick = onClick) {
         Box(
             modifier = Modifier
                 .size(24.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .then(Modifier.background(Color.Transparent)),
+                .border(1.5.dp, tint, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = if (count > 99) "99+" else count.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = tint,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .padding(horizontal = 2.dp)
+                color = tint
             )
         }
     }
@@ -166,26 +165,39 @@ private fun TabCountButtonSimple(count: Int, onClick: () -> Unit, tint: Color) {
 private fun AddressField(
     displayUrl: String,
     isSecure: Boolean,
+    isFocused: Boolean,
+    isLoading: Boolean,
     shieldsEnabled: Boolean,
     blockedCount: Int,
+    onFocusChange: (Boolean) -> Unit,
     onSubmit: (String) -> Unit,
     onShieldsClick: () -> Unit,
-    onReload: () -> Unit
+    onReloadOrStop: () -> Unit
 ) {
-    var text by remember(displayUrl) { mutableStateOf(TextFieldValue(displayUrl)) }
+    var text by remember { mutableStateOf(TextFieldValue(displayUrl)) }
     val colorScheme = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
     val insecureWarning = displayUrl.isNotEmpty() && !isSecure
+
+    // Back while typing just leaves the field (and brings the buttons back)
+    // instead of also navigating the page.
+    BackHandler(enabled = isFocused) { focusManager.clearFocus() }
+
+    // Mirror the page's URL into the field only while the user is NOT
+    // editing it. Keyed on isFocused too, so leaving the field without
+    // submitting snaps it back to the real URL.
+    LaunchedEffect(displayUrl, isFocused) {
+        if (!isFocused) text = TextFieldValue(displayUrl)
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+        modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp)
     ) {
-        ShieldsBadge(
-            blockedCount = blockedCount,
-            enabled = shieldsEnabled,
-            onClick = onShieldsClick
-        )
-        Box(modifier = Modifier.width(8.dp))
+        if (!isFocused) {
+            ShieldsBadge(blockedCount = blockedCount, enabled = shieldsEnabled, onClick = onShieldsClick)
+            Box(modifier = Modifier.width(8.dp))
+        }
         Box(modifier = Modifier.weight(1f)) {
             if (text.text.isEmpty()) {
                 Text(
@@ -199,34 +211,53 @@ private fun AddressField(
                 onValueChange = { text = it },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = if (insecureWarning) colorScheme.error else colorScheme.onSurface
+                    color = if (insecureWarning && !isFocused) colorScheme.error else colorScheme.onSurface
                 ),
                 cursorBrush = SolidColor(colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Uri),
                 keyboardActions = KeyboardActions(onGo = {
                     onSubmit(text.text)
+                    focusManager.clearFocus()
                 }),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { state ->
+                        onFocusChange(state.isFocused)
+                        if (state.isFocused) {
+                            text = text.copy(selection = TextRange(0, text.text.length))
+                        }
+                    }
             )
         }
-        IconButton(onClick = onReload, modifier = Modifier.size(32.dp)) {
-            Icon(
-                Icons.Filled.Refresh,
-                contentDescription = stringResource(R.string.action_reload),
-                tint = colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
+        if (isFocused) {
+            if (text.text.isNotEmpty()) {
+                IconButton(onClick = { text = TextFieldValue("") }, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.action_clear),
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        } else {
+            IconButton(onClick = onReloadOrStop, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    if (isLoading) Icons.Filled.Close else Icons.Filled.Refresh,
+                    contentDescription = stringResource(if (isLoading) R.string.action_stop else R.string.action_reload),
+                    tint = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
 
 /**
- * Replaces a generic padlock icon with something actually useful: tap it
- * to see (and toggle) Shields for this site. Shows the blocked-on-this-page
- * count once anything's been blocked, a plain dot before that. Deliberately
- * not a literal shield glyph — that specific icon isn't in the core
- * Material icon set (material-icons-extended only), and a custom badge is
- * closer to how Brave itself does this (a count, not a generic icon) anyway.
+ * A count badge rather than a generic padlock: tap it to see (and toggle)
+ * Shields for this site. Shows the blocked-on-this-page count once anything
+ * has been blocked, a plain dot before that. Deliberately not a literal
+ * shield glyph — that icon is not in material-icons-core.
  */
 @Composable
 private fun ShieldsBadge(blockedCount: Int, enabled: Boolean, onClick: () -> Unit) {
@@ -237,7 +268,7 @@ private fun ShieldsBadge(blockedCount: Int, enabled: Boolean, onClick: () -> Uni
     }
     Box(
         modifier = Modifier
-            .size(24.dp)
+            .size(26.dp)
             .clip(CircleShape)
             .background(tint.copy(alpha = 0.15f))
             .clickable(onClick = onClick),

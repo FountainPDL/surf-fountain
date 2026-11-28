@@ -29,5 +29,15 @@ data class Tab(
     val navigationRequestId: Int = 0,
     /** Ads/trackers blocked on the current page load. Reset to 0 in
      *  BrowserViewModel.onPageStarted, incremented via onRequestBlocked. */
-    val blockedCount: Int = 0
+    val blockedCount: Int = 0,
+    /**
+     * Whether the WebView can step back / forward right now, as last
+     * reported by the WebViewClient (doUpdateVisitedHistory / onPageFinished).
+     * This is the fix for back/forward staying disabled forever: the old
+     * code read canGoBack() inside AndroidView's update block, which Compose
+     * skips when nothing it captures has changed, so the flags never
+     * refreshed after the first composition.
+     */
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false
 )

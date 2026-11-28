@@ -44,6 +44,7 @@ class SettingsDataStore @Inject constructor(
         val SHIELDS_ENABLED = booleanPreferencesKey("shields_enabled")
         val TOTAL_BLOCKED_COUNT = longPreferencesKey("total_blocked_count")
         val PDL_AI_API_KEY = stringPreferencesKey("pdl_ai_api_key")
+        val LAST_ACTIVE_TAB_ID = stringPreferencesKey("last_active_tab_id")
     }
 
     val theme: Flow<AppTheme> = context.dataStore.data.map { prefs ->
@@ -105,6 +106,17 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setPdlAiApiKey(key: String) = writeNonCancellable {
         context.dataStore.edit { it[Keys.PDL_AI_API_KEY] = key }
+    }
+
+    /** Id of the tab that was on screen last. Used on cold start to decide
+     *  whether the app can reuse an already-blank Home tab or must open a
+     *  fresh one — see BrowserViewModel's init block. */
+    val lastActiveTabId: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.LAST_ACTIVE_TAB_ID]
+    }
+
+    suspend fun setLastActiveTabId(id: String) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.LAST_ACTIVE_TAB_ID] = id }
     }
 
     suspend fun setTheme(theme: AppTheme) = writeNonCancellable {

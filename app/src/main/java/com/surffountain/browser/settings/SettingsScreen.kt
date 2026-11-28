@@ -54,6 +54,7 @@ fun SettingsScreen(
     onNavigateToSearchEngine: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onNavigateToBookmarks: () -> Unit,
+    onNavigateToPdlAi: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
@@ -68,7 +69,6 @@ fun SettingsScreen(
 
     fun soon(label: String) { comingSoonFeature = label }
 
-    val pdlAi = stringResource(R.string.settings_pdl_ai)
     val news = stringResource(R.string.settings_news)
     val vpn = stringResource(R.string.settings_vpn)
     val sync = stringResource(R.string.settings_sync)
@@ -78,7 +78,6 @@ fun SettingsScreen(
     val accessibility = stringResource(R.string.settings_accessibility)
     val passwordManager = stringResource(R.string.settings_password_manager)
     val autofill = stringResource(R.string.settings_autofill)
-    val contentDownloader = stringResource(R.string.settings_content_downloader)
     val privacyDigest = stringResource(R.string.settings_privacy_digest)
 
     Scaffold(
@@ -105,9 +104,11 @@ fun SettingsScreen(
                 )
             }
             item {
-                SettingsRow(stringResource(R.string.settings_pdl_ai), stringResource(R.string.settings_pdl_ai_summary)) {
-                    soon(pdlAi)
-                }
+                SettingsRow(
+                    stringResource(R.string.settings_pdl_ai),
+                    stringResource(R.string.settings_pdl_ai_summary),
+                    onNavigateToPdlAi
+                )
             }
             item { StubRow(stringResource(R.string.settings_news)) { soon(news) } }
             item { StubRow(stringResource(R.string.settings_vpn)) { soon(vpn) } }
@@ -172,7 +173,13 @@ fun SettingsScreen(
                     onClick = onNavigateToBookmarks
                 )
             }
-            item { StubRow(stringResource(R.string.settings_content_downloader)) { soon(contentDownloader) } }
+            item {
+                SettingsRow(
+                    stringResource(R.string.settings_content_downloader),
+                    stringResource(R.string.settings_content_downloader_summary),
+                    onBack
+                )
+            }
             item {
                 SettingsRow(
                     stringResource(R.string.settings_privacy_digest),

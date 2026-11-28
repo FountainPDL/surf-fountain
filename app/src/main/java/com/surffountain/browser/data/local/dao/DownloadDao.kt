@@ -19,6 +19,13 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE systemDownloadId = :systemDownloadId LIMIT 1")
     suspend fun findBySystemId(systemDownloadId: Long): DownloadEntity?
 
+    /** Rows that never reached a final state — used to reconcile with the
+     *  system DownloadManager after the app was killed mid-download. */
+    @Query("SELECT * FROM downloads WHERE status IN ('PENDING', 'RUNNING', 'PAUSED')")
+    suspend fun getUnfinished(): List<DownloadEntity>
+
+    /** Returns how many rows matched, so callers can tell "row not inserted
+     *  yet" (0) from success. */
     @Query(
         "UPDATE downloads SET status = :status, localUri = :localUri, totalBytes = :totalBytes " +
             "WHERE systemDownloadId = :systemDownloadId"
@@ -28,7 +35,7 @@ interface DownloadDao {
         status: DownloadStatus,
         localUri: String?,
         totalBytes: Long
-    )
+    ): Int
 
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun delete(id: Long)

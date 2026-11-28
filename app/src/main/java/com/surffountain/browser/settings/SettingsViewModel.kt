@@ -1,6 +1,7 @@
 package com.surffountain.browser.settings
 
 import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.surffountain.browser.data.preferences.AppTheme
@@ -39,11 +40,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsDataStore.setHomePageUrl(url) }
     }
 
-    /** Clears history (Room) and cookies (WebView) — the two pieces of
-     *  "browsing data" Surf Fountain actually accumulates today. Cache/
-     *  site-storage clearing lands with the Privacy phase's site settings. */
+    /** Clears history (Room), cookies and web storage (localStorage,
+     *  IndexedDB, ...) — the browsing data Surf Fountain actually
+     *  accumulates today. HTTP cache clearing lands with the Privacy phase's
+     *  site settings. */
     fun clearBrowsingData() {
         viewModelScope.launch { historyRepository.clearAll() }
         CookieManager.getInstance().removeAllCookies(null)
+        WebStorage.getInstance().deleteAllData()
     }
 }

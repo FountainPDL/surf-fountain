@@ -7,14 +7,18 @@ import android.content.Intent
 import com.surffountain.browser.data.local.entity.DownloadStatus
 import com.surffountain.browser.data.repository.DownloadRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * Registered dynamically (SurfFountainApplication.onCreate) rather than in
  * the manifest — implicit broadcast manifest registration has been
- * restricted since Android 8, and a process-lifetime dynamic registration
- * is the compatible option that still catches a download finishing while
- * the user isn't looking at the Downloads screen.
+ * restricted since Android 8.
+ *
+ * A very small download can finish before its Room row has even been
+ * inserted (the row is written right after enqueue). The update then matches
+ * zero rows, so it is retried a few times instead of leaving the row stuck
+ * on "Downloading…" forever.
  */
 class DownloadCompletionReceiver(
     private val repository: DownloadRepository,
@@ -26,22 +30,16 @@ class DownloadCompletionReceiver(
         val systemId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
         if (systemId == -1L) return
 
-        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val cursor = manager.query(DownloadManager.Query().setFilterById(systemId))
-        cursor.use {
-            if (it.moveToFirst()) {
-                val statusIdx = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
-                val uriIdx = it.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
-                val bytesIdx = it.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                val systemStatus = if (statusIdx >= 0) it.getInt(statusIdx) else -1
-                val localUri = if (uriIdx >= 0) it.getString(uriIdx) else null
-                val totalBytes = if (bytesIdx >= 0) it.getLong(bytesIdx) else -1L
-                val status = if (systemStatus == DownloadManager.STATUS_SUCCESSFUL) {
-                    DownloadStatus.COMPLETE
-                } else {
-                    DownloadStatus.FAILED
-                }
-                scope.launch { repository.markStatus(systemId, status, localUri, totalBytes) }
+        val appContext = context.applicationContext
+        scope.launch {
+            val snapshot = DownloadSync.query(appContext, listOf(systemId)).firstOrNull()
+            val status = snapshot?.status ?: DownloadStatus.FAILED
+            var rows = repository.markStatus(systemId, status, snapshot?.localUri, snapshot?.totalBytes ?: -1L)
+            var attempts = 0
+            while (rows == 0 && attempts < 6) {
+                delay(500)
+                rows = repository.markStatus(systemId, status, snapshot?.localUri, snapshot?.totalBytes ?: -1L)
+                attempts++
             }
         }
     }

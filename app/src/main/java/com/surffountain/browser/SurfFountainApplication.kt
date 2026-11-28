@@ -9,17 +9,16 @@ import com.surffountain.browser.downloads.DownloadCompletionReceiver
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * Application entry point. Annotated for Hilt so it generates the
- * top-level dependency container every [Module] in [di] hangs off of.
+ * top-level dependency container every module in [di] hangs off of.
  *
- * The one thing it does beyond that: registers the download-completion
- * receiver for the app's whole process lifetime, so a download finishing
- * updates its Room record even if the user isn't on the Downloads screen
- * when it happens.
+ * Beyond that it registers the download-completion receiver for the whole
+ * process lifetime, and reconciles any downloads that finished while the
+ * app was not running.
  */
 @HiltAndroidApp
 class SurfFountainApplication : Application() {
@@ -28,23 +27,23 @@ class SurfFountainApplication : Application() {
     lateinit var downloadRepository: DownloadRepository
 
     private val appScope = CoroutineScope(SupervisorJob())
-    private var downloadReceiver: DownloadCompletionReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
         val receiver = DownloadCompletionReceiver(downloadRepository, appScope)
-        downloadReceiver = receiver
+        // RECEIVER_EXPORTED, not NOT_EXPORTED: ACTION_DOWNLOAD_COMPLETE is sent
+        // by the system download provider, which is a different app from this
+        // one. A NOT_EXPORTED receiver is not delivered broadcasts from other
+        // apps, so on recent Android versions the completion event never
+        // arrived and every row stayed on "Downloading…" forever. Exported is
+        // safe here: it is a protected system broadcast that only the system
+        // can send.
         ContextCompat.registerReceiver(
             this,
             receiver,
             IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            ContextCompat.RECEIVER_NOT_EXPORTED
+            ContextCompat.RECEIVER_EXPORTED
         )
-    }
-
-    override fun onTerminate() {
-        downloadReceiver?.let { unregisterReceiver(it) }
-        appScope.cancel()
-        super.onTerminate()
+        appScope.launch { downloadRepository.reconcile(applicationContext) }
     }
 }
