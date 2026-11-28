@@ -30,10 +30,11 @@ captures/
 # Termux / shell
 *.bak
 
-# Build artifacts pulled down by scripts/build.sh must never be committed
-# (four APKs of ~9 MB each and lint reports were, via `git add -A`).
-downloads/
-reports-*/
+# Build artifacts pulled down by scripts/build.sh. Anchored to the repo root
+# with a leading slash: unanchored "downloads/" also matched the
+# com.surffountain.browser.downloads source package.
+/downloads/
+/reports-*/
 *.apk
 *.aab
 
