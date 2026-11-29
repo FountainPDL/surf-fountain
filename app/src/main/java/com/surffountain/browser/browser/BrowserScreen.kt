@@ -8,41 +8,53 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
-import android.provider.Settings
 import android.view.View
-import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,19 +64,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.surffountain.browser.R
-import com.surffountain.browser.browser.webview.BLANK_URL
-import com.surffountain.browser.browser.webview.SurfFountainWebChromeClient
-import com.surffountain.browser.browser.webview.SurfFountainWebViewClient
+import com.surffountain.browser.browser.webview.WebViewPool
 import com.surffountain.browser.browser.webview.canGoBackIgnoringBlank
 import com.surffountain.browser.contentdownloader.AssetScanner
 import com.surffountain.browser.contentdownloader.ContentDownloaderSheet
@@ -73,19 +85,18 @@ import com.surffountain.browser.data.preferences.SettingsDataStore
 import com.surffountain.browser.downloads.DownloadStarter
 import com.surffountain.browser.home.HomeScreen
 import com.surffountain.browser.ui.components.ComingSoonDialog
-import com.surffountain.browser.ui.components.SoonBadge
+import com.surffountain.browser.ui.motion.SfMotion
 
 /**
- * Hosts exactly one live WebView for the whole browsing session, and it
- * stays mounted for BrowserScreen's entire lifetime — Home is drawn as an
- * opaque overlay ON TOP of it when the active tab is on
- * SettingsDataStore.HOME_SENTINEL, never swapped in by removing the WebView
- * from composition (that disposed the WebView and its history every time).
+ * Shows the active tab's WebView, which lives in [WebViewPool] — NOT in this
+ * composable. That is deliberate: leaving this screen (Settings, History,
+ * Downloads, ...) removes it from composition, and a WebView owned by it
+ * would be destroyed along with its page and history. The pool keeps one
+ * WebView per tab alive, and this screen only decides which one is shown.
  *
- * Because that one WebView is shared by every tab, switching to a brand-new
- * tab must wipe it (see the LaunchedEffect below); otherwise the new tab
- * inherits the previous tab's back-stack and "Back" jumps into another tab's
- * page.
+ * Home is drawn as an overlay when the active tab is on
+ * SettingsDataStore.HOME_SENTINEL; in that state no WebView is attached at
+ * all, so nothing underneath can receive touches.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,9 +114,10 @@ fun BrowserScreen(
     val shieldsEnabled by viewModel.shieldsEnabled.collectAsStateWithLifecycle()
     val totalBlockedCount by viewModel.totalBlockedCount.collectAsStateWithLifecycle()
     val activeTab = uiState.activeTab
+    val pool = viewModel.webViewPool
+    val context = LocalContext.current
 
-    val webViewRef = remember { mutableStateOf<WebView?>(null) }
-    var boundTabId by remember { mutableStateOf<String?>(null) }
+    var container by remember { mutableStateOf<FrameLayout?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showShieldsPanel by remember { mutableStateOf(false) }
     var comingSoonFeature by remember { mutableStateOf<String?>(null) }
@@ -114,9 +126,10 @@ fun BrowserScreen(
     var contentScan by remember { mutableStateOf<ContentScanState?>(null) }
     val customViewCallbackHolder = remember { arrayOfNulls<WebChromeClient.CustomViewCallback>(1) }
     val fileCallbackHolder = remember { arrayOfNulls<ValueCallback<Array<Uri>>>(1) }
-    val context = LocalContext.current
 
     val isHome = activeTab == null || isHomeUrl(activeTab.url)
+
+    fun activeWebView(): WebView? = activeTab?.id?.let { pool.peek(it) }
 
     val fileChooserLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -135,13 +148,65 @@ fun BrowserScreen(
     }
 
     fun goBackOrHome() {
-        val wv = webViewRef.value
-        if (wv != null && wv.canGoBackIgnoringBlank()) {
-            wv.goBack()
+        val webView = activeWebView()
+        if (webView != null && webView.canGoBackIgnoringBlank()) {
+            webView.goBack()
         } else {
             viewModel.navigateActiveTabTo(SettingsDataStore.HOME_SENTINEL)
         }
     }
+
+    // The pool talks to the UI through this while the screen is visible.
+    DisposableEffect(pool, context) {
+        pool.host = object : WebViewPool.Host {
+            override fun onShowFileChooser(
+                callback: ValueCallback<Array<Uri>>,
+                params: WebChromeClient.FileChooserParams
+            ): Boolean {
+                fileCallbackHolder[0]?.onReceiveValue(null)
+                fileCallbackHolder[0] = callback
+                return try {
+                    fileChooserLauncher.launch(params.createIntent())
+                    true
+                } catch (_: Exception) {
+                    fileCallbackHolder[0] = null
+                    callback.onReceiveValue(null)
+                    false
+                }
+            }
+
+            override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
+                customViewCallbackHolder[0]?.onCustomViewHidden()
+                customViewCallbackHolder[0] = callback
+                customView = view
+            }
+
+            override fun onHideCustomView() {
+                hideCustomView()
+            }
+
+            override fun onDownload(
+                webView: WebView,
+                url: String,
+                userAgent: String?,
+                contentDisposition: String?,
+                mimeType: String?
+            ) {
+                handleDownload(context, webView, url, userAgent, contentDisposition, mimeType, viewModel)
+            }
+        }
+        onDispose {
+            pool.host = null
+            customViewCallbackHolder[0]?.onCustomViewHidden()
+            customViewCallbackHolder[0] = null
+        }
+    }
+
+    // Pause WebViews (timers, media) while the app is in the background, and
+    // snapshot every tab so it can be rebuilt after Android kills the process.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { pool.pauseAll() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { pool.resumeShown() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { pool.saveAll() }
 
     // Immersive mode: Full Screen from the menu, or a page's own fullscreen
     // video. Hides the status AND navigation bars (swipe from the edge
@@ -167,14 +232,15 @@ fun BrowserScreen(
         }
     }
 
-    // Back priority: page video fullscreen, tab switcher, Full Screen mode,
-    // then the page's own history, falling through to "go to New Tab" once
-    // the WebView has nothing left to go back to.
+    // Back priority: menu, page video fullscreen, tab switcher, Full Screen
+    // mode, then the page's own history, falling through to "go to New Tab"
+    // once the WebView has nothing left to go back to.
     BackHandler(
-        enabled = customView != null || uiState.isTabSwitcherVisible || isFullscreen ||
+        enabled = menuExpanded || customView != null || uiState.isTabSwitcherVisible || isFullscreen ||
             !isHome || activeTab?.canGoBack == true
     ) {
         when {
+            menuExpanded -> menuExpanded = false
             customView != null -> hideCustomView()
             uiState.isTabSwitcherVisible -> viewModel.hideTabSwitcher()
             isFullscreen -> isFullscreen = false
@@ -182,48 +248,42 @@ fun BrowserScreen(
         }
     }
 
-    // Tab-switch / explicit-navigation driver. Keyed on the active tab's id
-    // AND its navigationRequestId (see Tab.kt) so this fires exactly when
-    // it should: a real tab switch, a brand new tab, or an explicit
-    // navigate-to-this-url call — never on the WebView's own progress/title
-    // callbacks updating the same Tab object.
-    LaunchedEffect(activeTab?.id, activeTab?.navigationRequestId) {
+    // Decides which WebView is on screen and whether to load anything.
+    // Keyed on the active tab's id and its navigationRequestId so it runs on
+    // a real tab switch, a new tab, an explicit navigation, or the screen
+    // coming back — never on the page's own progress/title updates.
+    LaunchedEffect(activeTab?.id, activeTab?.navigationRequestId, container) {
+        val frame = container ?: return@LaunchedEffect
         val tab = activeTab ?: return@LaunchedEffect
-        val wv = webViewRef.value ?: return@LaunchedEffect
+        val explicit = pool.consumeNavigation(tab.id, tab.navigationRequestId)
 
-        val previousId = boundTabId
-        val tabSwitched = previousId != tab.id
-        if (tabSwitched) {
-            // Whatever the old tab was still loading must not report into the new one.
-            wv.stopLoading()
-            val previousTab = uiState.tabs.firstOrNull { it.id == previousId }
-            val currentUrl = wv.url
-            if (previousId != null && previousTab != null && !isHomeUrl(previousTab.url) &&
-                !currentUrl.isNullOrBlank() && currentUrl != BLANK_URL
-            ) {
-                val bundle = Bundle()
-                wv.saveState(bundle)
-                viewModel.captureWebViewState(previousId, bundle)
-            }
+        if (isHomeUrl(tab.url)) {
+            // Home overlay: no WebView attached, so nothing can receive touches under it.
+            if (explicit) pool.peek(tab.id)?.stopLoading()
+            pool.show(frame, null, context)
+            return@LaunchedEffect
         }
-        boundTabId = tab.id
 
-        when {
-            isHomeUrl(tab.url) -> {
-                if (tabSwitched) {
-                    // Wipe the shared WebView so the new tab has no inherited history.
-                    wv.loadUrl(BLANK_URL)
-                    viewModel.onNavigationStateChanged(false, false)
-                } else {
-                    wv.stopLoading()
-                }
-            }
-            tab.webViewState != null -> {
-                wv.restoreState(tab.webViewState)
-                viewModel.onNavigationStateChanged(wv.canGoBackIgnoringBlank(), wv.canGoForward())
-            }
-            else -> wv.loadUrl(tab.url)
+        var webView = pool.peek(tab.id)
+        val isNew = webView == null
+        if (webView == null) {
+            webView = pool.create(tab.id, viewModel.listenerFor(tab.id)) { viewModel.shieldsEnabled.value }
         }
+        pool.show(frame, tab.id, context)
+
+        if (isNew) {
+            // Rebuild from saved state (scroll, history, forms) when there is
+            // one, otherwise just load the URL.
+            val saved = tab.webViewState
+            pool.applyCacheMode(webView)
+            if (saved == null || webView.restoreState(saved) == null) {
+                pool.load(webView, tab.url)
+            }
+        } else if (explicit) {
+            pool.load(webView, tab.url)
+        }
+        pool.trim(WebViewPool.MAX_LIVE, tab.id)
+        viewModel.onNavigationStateChanged(tab.id, webView.canGoBackIgnoringBlank(), webView.canGoForward())
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -248,124 +308,19 @@ fun BrowserScreen(
                             onToggleBookmark = viewModel::toggleBookmarkForActiveTab,
                             onTabsClick = viewModel::showTabSwitcher,
                             onReloadOrStop = {
-                                val wv = webViewRef.value
-                                if (wv != null) {
+                                val webView = activeWebView()
+                                if (webView != null) {
                                     if (activeTab?.isLoading == true) {
-                                        wv.stopLoading()
+                                        webView.stopLoading()
                                         viewModel.onLoadStopped()
                                     } else if (!isHome) {
-                                        wv.reload()
+                                        webView.reload()
                                     }
                                 }
                             },
                             onMenuClick = { menuExpanded = true },
                             onShieldsClick = { showShieldsPanel = true }
                         )
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                IconButton(
-                                    onClick = { menuExpanded = false; goBackOrHome() },
-                                    enabled = !isHome || activeTab?.canGoBack == true
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                                }
-                                IconButton(
-                                    onClick = { menuExpanded = false; webViewRef.value?.goForward() },
-                                    enabled = activeTab?.canGoForward == true
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.action_forward))
-                                }
-                                IconButton(
-                                    onClick = { menuExpanded = false; viewModel.navigateActiveTabTo(SettingsDataStore.HOME_SENTINEL) },
-                                    enabled = !isHome
-                                ) {
-                                    Icon(Icons.Filled.Home, contentDescription = stringResource(R.string.nav_home))
-                                }
-                                IconButton(
-                                    onClick = { menuExpanded = false; webViewRef.value?.reload() },
-                                    enabled = !isHome
-                                ) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.action_reload))
-                                }
-                            }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.tabs_new_tab)) },
-                                onClick = { menuExpanded = false; viewModel.openNewTab() }
-                            )
-                            StubMenuItem(R.string.menu_new_private_tab) { menuExpanded = false; comingSoonFeature = it }
-                            StubMenuItem(R.string.menu_add_to_group) { menuExpanded = false; comingSoonFeature = it }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.nav_history)) },
-                                onClick = { menuExpanded = false; onNavigateToHistory() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.downloads_title)) },
-                                onClick = { menuExpanded = false; onNavigateToDownloads() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.nav_bookmarks)) },
-                                onClick = { menuExpanded = false; onNavigateToBookmarks() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_download_content)) },
-                                enabled = !isHome,
-                                onClick = {
-                                    menuExpanded = false
-                                    val wv = webViewRef.value
-                                    if (wv != null) {
-                                        contentScan = ContentScanState.Scanning
-                                        AssetScanner.scan(wv) { result ->
-                                            contentScan = if (result != null) {
-                                                ContentScanState.Ready(result)
-                                            } else {
-                                                ContentScanState.Failed
-                                            }
-                                        }
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_ask_ai)) },
-                                onClick = { menuExpanded = false; onNavigateToPdlAi() }
-                            )
-                            StubMenuItem(R.string.menu_summarize) { menuExpanded = false; comingSoonFeature = it }
-                            StubMenuItem(R.string.menu_translate) { menuExpanded = false; comingSoonFeature = it }
-                            StubMenuItem(R.string.menu_recent_tabs) { menuExpanded = false; comingSoonFeature = it }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_share)) },
-                                enabled = !isHome,
-                                onClick = {
-                                    menuExpanded = false
-                                    activeTab?.let { shareText(context, it.url, it.title) }
-                                }
-                            )
-                            StubMenuItem(R.string.menu_add_to) { menuExpanded = false; comingSoonFeature = it }
-                            StubMenuItem(R.string.menu_zoom_level) { menuExpanded = false; comingSoonFeature = it }
-                            StubMenuItem(R.string.menu_desktop_layout) { menuExpanded = false; comingSoonFeature = it }
-                            StubMenuItem(R.string.menu_open_in_app) { menuExpanded = false; comingSoonFeature = it }
-                            StubMenuItem(R.string.menu_find_in_page) { menuExpanded = false; comingSoonFeature = it }
-                            StubMenuItem(R.string.menu_save_as_pdf) { menuExpanded = false; comingSoonFeature = it }
-                            StubMenuItem(R.string.menu_take_snapshot) { menuExpanded = false; comingSoonFeature = it }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_full_screen)) },
-                                onClick = { menuExpanded = false; isFullscreen = true }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.nav_settings)) },
-                                onClick = { menuExpanded = false; onNavigateToSettings() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_set_as_default)) },
-                                onClick = { menuExpanded = false; openDefaultAppsSettings(context) }
-                            )
-                        }
                     }
                 }
             }
@@ -373,73 +328,18 @@ fun BrowserScreen(
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
-                    factory = { factoryContext ->
-                        WebView(factoryContext).also { webView ->
-                            webView.layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            webView.settings.javaScriptEnabled = true
-                            webView.settings.domStorageEnabled = true
-                            webView.settings.setSupportZoom(true)
-                            webView.settings.builtInZoomControls = true
-                            webView.settings.displayZoomControls = false
-                            webView.settings.allowFileAccess = false
-                            webView.settings.allowContentAccess = false
-                            webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                            webView.webViewClient = SurfFountainWebViewClient(
-                                listener = viewModel,
-                                isShieldsEnabled = { viewModel.shieldsEnabled.value },
-                                onDownloadUrl = { url ->
-                                    handleDownload(
-                                        context = factoryContext,
-                                        webView = webView,
-                                        url = url,
-                                        userAgent = webView.settings.userAgentString,
-                                        contentDisposition = null,
-                                        mimeType = null,
-                                        viewModel = viewModel
-                                    )
-                                }
-                            )
-                            webView.webChromeClient = SurfFountainWebChromeClient(
-                                listener = viewModel,
-                                fileChooserHandler = { callback, params ->
-                                    fileCallbackHolder[0]?.onReceiveValue(null)
-                                    fileCallbackHolder[0] = callback
-                                    try {
-                                        fileChooserLauncher.launch(params.createIntent())
-                                        true
-                                    } catch (_: Exception) {
-                                        fileCallbackHolder[0] = null
-                                        callback.onReceiveValue(null)
-                                        false
-                                    }
-                                },
-                                customViewShower = { view, callback ->
-                                    customViewCallbackHolder[0]?.onCustomViewHidden()
-                                    customViewCallbackHolder[0] = callback
-                                    customView = view
-                                },
-                                customViewHider = { hideCustomView() }
-                            )
-                            webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                                handleDownload(
-                                    context = factoryContext,
-                                    webView = webView,
-                                    url = url,
-                                    userAgent = userAgent,
-                                    contentDisposition = contentDisposition,
-                                    mimeType = mimeType,
-                                    viewModel = viewModel
-                                )
-                            }
-                            webViewRef.value = webView
-                        }
+                    factory = { factoryContext -> FrameLayout(factoryContext).also { container = it } },
+                    onRelease = { frame ->
+                        pool.release(frame)
+                        container = null
                     }
                 )
 
-                if (isHome) {
+                AnimatedVisibility(
+                    visible = isHome,
+                    enter = fadeIn(tween(SfMotion.FADE_IN_MS)),
+                    exit = fadeOut(tween(SfMotion.FADE_OUT_MS))
+                ) {
                     HomeScreen(
                         totalBlockedCount = totalBlockedCount,
                         onSubmitQuery = { query -> viewModel.submitAddressBarInput(query) },
@@ -447,7 +347,17 @@ fun BrowserScreen(
                     )
                 }
 
-                if (uiState.isTabSwitcherVisible) {
+                AnimatedVisibility(
+                    visible = uiState.isTabSwitcherVisible,
+                    enter = fadeIn(tween(160)) + scaleIn(
+                        animationSpec = tween(240, easing = SfMotion.Emphasized),
+                        initialScale = 0.94f
+                    ),
+                    exit = fadeOut(tween(120)) + scaleOut(
+                        animationSpec = tween(160),
+                        targetScale = 0.96f
+                    )
+                ) {
                     TabSwitcherScreen(
                         tabs = uiState.tabs,
                         activeTabId = uiState.activeTabId,
@@ -466,6 +376,120 @@ fun BrowserScreen(
                 factory = { view }
             )
         }
+    }
+
+    if (menuExpanded) {
+        val soonAction: (String) -> Unit = { name ->
+            menuExpanded = false
+            comingSoonFeature = name
+        }
+        val entries = listOf(
+            MenuEntry(
+                label = stringResource(R.string.action_back),
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                enabled = !isHome || activeTab?.canGoBack == true,
+                onClick = { menuExpanded = false; goBackOrHome() }
+            ),
+            MenuEntry(
+                label = stringResource(R.string.action_forward),
+                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                enabled = activeTab?.canGoForward == true,
+                onClick = { menuExpanded = false; activeWebView()?.goForward() }
+            ),
+            MenuEntry(
+                label = stringResource(R.string.nav_home),
+                icon = Icons.Filled.Home,
+                enabled = !isHome,
+                onClick = { menuExpanded = false; viewModel.navigateActiveTabTo(SettingsDataStore.HOME_SENTINEL) }
+            ),
+            MenuEntry(
+                label = stringResource(R.string.action_reload),
+                icon = Icons.Filled.Refresh,
+                enabled = !isHome,
+                onClick = { menuExpanded = false; activeWebView()?.reload() }
+            ),
+            MenuEntry(
+                label = stringResource(R.string.tabs_new_tab),
+                icon = Icons.Filled.Add,
+                onClick = { menuExpanded = false; viewModel.openNewTab() }
+            ),
+            soonEntry(stringResource(R.string.menu_new_private_tab), Icons.Filled.Lock, soonAction),
+            soonEntry(stringResource(R.string.menu_add_to_group), Icons.AutoMirrored.Filled.List, soonAction),
+            soonEntry(stringResource(R.string.menu_recent_tabs), Icons.Filled.DateRange, soonAction),
+            MenuEntry(
+                label = stringResource(R.string.nav_history),
+                icon = Icons.Filled.DateRange,
+                onClick = { menuExpanded = false; onNavigateToHistory() }
+            ),
+            MenuEntry(
+                label = stringResource(R.string.downloads_title),
+                icon = Icons.Filled.KeyboardArrowDown,
+                onClick = { menuExpanded = false; onNavigateToDownloads() }
+            ),
+            MenuEntry(
+                label = stringResource(R.string.nav_bookmarks),
+                icon = Icons.Filled.Star,
+                onClick = { menuExpanded = false; onNavigateToBookmarks() }
+            ),
+            MenuEntry(
+                label = stringResource(R.string.menu_download_content),
+                icon = Icons.Filled.Search,
+                enabled = !isHome,
+                onClick = {
+                    menuExpanded = false
+                    val webView = activeWebView()
+                    if (webView != null) {
+                        contentScan = ContentScanState.Scanning
+                        AssetScanner.scan(webView) { result ->
+                            contentScan = if (result != null) {
+                                ContentScanState.Ready(result)
+                            } else {
+                                ContentScanState.Failed
+                            }
+                        }
+                    }
+                }
+            ),
+            MenuEntry(
+                label = stringResource(R.string.menu_ask_ai),
+                icon = Icons.Filled.Face,
+                onClick = { menuExpanded = false; onNavigateToPdlAi() }
+            ),
+            soonEntry(stringResource(R.string.menu_summarize), Icons.Filled.Edit, soonAction),
+            soonEntry(stringResource(R.string.menu_translate), Icons.Filled.Info, soonAction),
+            MenuEntry(
+                label = stringResource(R.string.menu_share),
+                icon = Icons.Filled.Share,
+                enabled = !isHome,
+                onClick = {
+                    menuExpanded = false
+                    activeTab?.let { shareText(context, it.url, it.title) }
+                }
+            ),
+            soonEntry(stringResource(R.string.menu_add_to), Icons.Filled.Add, soonAction),
+            soonEntry(stringResource(R.string.menu_zoom_level), Icons.Filled.Search, soonAction),
+            soonEntry(stringResource(R.string.menu_desktop_layout), Icons.Filled.Build, soonAction),
+            soonEntry(stringResource(R.string.menu_open_in_app), Icons.AutoMirrored.Filled.ExitToApp, soonAction),
+            soonEntry(stringResource(R.string.menu_find_in_page), Icons.Filled.Search, soonAction),
+            soonEntry(stringResource(R.string.menu_save_as_pdf), Icons.Filled.Create, soonAction),
+            soonEntry(stringResource(R.string.menu_take_snapshot), Icons.Filled.Check, soonAction),
+            MenuEntry(
+                label = stringResource(R.string.menu_full_screen),
+                icon = Icons.Filled.KeyboardArrowUp,
+                onClick = { menuExpanded = false; isFullscreen = true }
+            ),
+            MenuEntry(
+                label = stringResource(R.string.nav_settings),
+                icon = Icons.Filled.Settings,
+                onClick = { menuExpanded = false; onNavigateToSettings() }
+            ),
+            MenuEntry(
+                label = stringResource(R.string.menu_set_as_default),
+                icon = Icons.Filled.CheckCircle,
+                onClick = { menuExpanded = false; openDefaultAppsSettings(context) }
+            )
+        )
+        BrowserMenuSheet(entries = entries, onDismiss = { menuExpanded = false })
     }
 
     if (showShieldsPanel) {
@@ -491,7 +515,7 @@ fun BrowserScreen(
             state = scanState,
             onDismiss = { contentScan = null },
             onDownload = { assets ->
-                val webView = webViewRef.value
+                val webView = activeWebView()
                 val userAgent = webView?.settings?.userAgentString
                 val referer = webView?.url ?: activeTab?.url
                 var started = 0
@@ -523,15 +547,8 @@ fun BrowserScreen(
     }
 }
 
-@Composable
-private fun StubMenuItem(@StringRes labelRes: Int, onClick: (String) -> Unit) {
-    val label = stringResource(labelRes)
-    DropdownMenuItem(
-        text = { Text(label) },
-        trailingIcon = { SoonBadge() },
-        onClick = { onClick(label) }
-    )
-}
+private fun soonEntry(label: String, icon: ImageVector, onSoon: (String) -> Unit): MenuEntry =
+    MenuEntry(label = label, icon = icon, soon = true, onClick = { onSoon(label) })
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -599,7 +616,7 @@ private fun copyToClipboard(context: Context, text: String) {
 }
 
 private fun openDefaultAppsSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
+    val intent = Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     runCatching { context.startActivity(intent) }

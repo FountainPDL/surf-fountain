@@ -5,9 +5,14 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -18,16 +23,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +70,25 @@ fun DownloadsScreen(
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var confirmClearAll by remember { mutableStateOf(false) }
+
+    if (confirmClearAll) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            title = { Text(stringResource(R.string.downloads_clear_all_title)) },
+            text = { Text(stringResource(R.string.downloads_clear_all_body)) },
+            confirmButton = {
+                TextButton(onClick = { confirmClearAll = false; viewModel.clearAll() }) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearAll = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -64,6 +97,13 @@ fun DownloadsScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    }
+                },
+                actions = {
+                    if (downloads.isNotEmpty()) {
+                        IconButton(onClick = { confirmClearAll = true }) {
+                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.downloads_clear_all_title))
+                        }
                     }
                 }
             )
@@ -81,7 +121,9 @@ fun DownloadsScreen(
                             download = download,
                             snapshot = progress[download.systemDownloadId],
                             onOpen = { openDownload(context, download) },
-                            onDelete = { viewModel.delete(download.id) }
+                            onDelete = { viewModel.delete(download.id) },
+                            // New downloads fade in, deleted ones fade out, the rest glide up.
+                            modifier = Modifier.animateItem()
                         )
                     }
                 }
@@ -90,37 +132,101 @@ fun DownloadsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DownloadRow(
     download: DownloadEntity,
     snapshot: DownloadSnapshot?,
     onOpen: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    ListItem(
-        modifier = Modifier.clickable(enabled = download.status == DownloadStatus.COMPLETE, onClick = onOpen),
-        leadingContent = { FileBadge(download.fileName) },
-        headlineContent = {
-            Text(download.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        },
-        supportingContent = {
-            Text(statusLabel(download, snapshot), style = MaterialTheme.typography.bodySmall)
-        },
-        trailingContent = {
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete))
+    // Swipe left to delete. The row slides away and the list closes the gap.
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onDelete()
+                true
+            } else {
+                false
             }
         }
     )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        modifier = modifier,
+        backgroundContent = {
+            Box(
+                contentAlignment = Alignment.CenterEnd,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .padding(horizontal = 24.dp)
+            ) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = stringResource(R.string.action_delete),
+                    tint = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+        }
+    ) {
+        ListItem(
+            modifier = Modifier.clickable(enabled = download.status == DownloadStatus.COMPLETE, onClick = onOpen),
+            leadingContent = { FileBadge(download.fileName, download.status) },
+            headlineContent = {
+                Text(download.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+            supportingContent = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(statusLabel(download, snapshot), style = MaterialTheme.typography.bodySmall)
+                    if (download.status == DownloadStatus.RUNNING || download.status == DownloadStatus.PENDING) {
+                        DownloadProgressBar(percent = snapshot?.percent ?: -1)
+                    }
+                }
+            },
+            trailingContent = {
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete))
+                }
+            }
+        )
+    }
+}
+
+/** Eases toward each new percentage; shows an indeterminate bar until the size is known. */
+@Composable
+private fun DownloadProgressBar(percent: Int) {
+    val barModifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+    if (percent < 0) {
+        LinearProgressIndicator(modifier = barModifier)
+    } else {
+        val animated by animateFloatAsState(
+            targetValue = percent / 100f,
+            animationSpec = tween(400),
+            label = "downloadProgress"
+        )
+        LinearProgressIndicator(progress = { animated }, modifier = barModifier)
+    }
 }
 
 @Composable
-private fun FileBadge(fileName: String) {
+private fun FileBadge(fileName: String, status: DownloadStatus) {
     val extension = fileName.substringAfterLast('.', "").take(4).uppercase().ifBlank { "?" }
+    val color by animateColorAsState(
+        targetValue = if (status == DownloadStatus.FAILED) {
+            MaterialTheme.colorScheme.error
+        } else {
+            FountainPurple.copy(alpha = 0.85f)
+        },
+        animationSpec = tween(300),
+        label = "badgeColor"
+    )
     Box(
         modifier = Modifier
             .size(40.dp)
-            .background(FountainPurple.copy(alpha = 0.85f), RoundedCornerShape(10.dp)),
+            .background(color, RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center
     ) {
         Text(text = extension, style = MaterialTheme.typography.labelSmall, color = PureWhite)

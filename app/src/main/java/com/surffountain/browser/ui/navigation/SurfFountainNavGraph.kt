@@ -4,6 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import com.surffountain.browser.ui.motion.screenEnter
+import com.surffountain.browser.ui.motion.screenExit
+import com.surffountain.browser.ui.motion.screenPopEnter
+import com.surffountain.browser.ui.motion.screenPopExit
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.surffountain.browser.about.AboutScreen
@@ -29,7 +33,16 @@ import com.surffountain.browser.settings.SettingsScreen
 fun SurfFountainNavGraph(navController: NavHostController = rememberNavController()) {
     val browserViewModel: BrowserViewModel = hiltViewModel()
 
-    NavHost(navController = navController, startDestination = Destination.Browser.route) {
+    // Every screen change uses the same short slide + fade (see SfMotion),
+    // instead of the default hard cut.
+    NavHost(
+        navController = navController,
+        startDestination = Destination.Browser.route,
+        enterTransition = { screenEnter() },
+        exitTransition = { screenExit() },
+        popEnterTransition = { screenPopEnter() },
+        popExitTransition = { screenPopExit() }
+    ) {
         composable(Destination.Browser.route) {
             BrowserScreen(
                 viewModel = browserViewModel,

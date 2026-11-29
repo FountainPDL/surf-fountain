@@ -1,5 +1,9 @@
 package com.surffountain.browser.browser
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +22,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.surffountain.browser.R
 import com.surffountain.browser.browser.model.Tab
 import com.surffountain.browser.data.preferences.SettingsDataStore
+import com.surffountain.browser.ui.motion.pressScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,7 +87,10 @@ fun TabSwitcherScreen(
                             tab = tab,
                             isActive = tab.id == activeTabId,
                             onClick = { onSelectTab(tab.id) },
-                            onClose = { onCloseTab(tab.id) }
+                            onClose = { onCloseTab(tab.id) },
+                            // Cards fade in when a tab opens, fade out when it
+                            // closes, and the rest glide into the gap.
+                            modifier = Modifier.animateItem()
                         )
                     }
                 }
@@ -82,18 +100,41 @@ fun TabSwitcherScreen(
 }
 
 @Composable
-private fun TabCard(tab: Tab, isActive: Boolean, onClick: () -> Unit, onClose: () -> Unit) {
+private fun TabCard(
+    tab: Tab,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val displayTitle = tab.title.ifBlank {
         if (tab.url == SettingsDataStore.HOME_SENTINEL || tab.url.isBlank()) "New tab" else tab.url
     }
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (isActive) colors.primaryContainer else colors.surfaceVariant,
+        animationSpec = tween(200),
+        label = "tabCardColor"
+    )
+    val favicon = remember(tab.favicon) { tab.favicon?.asImageBitmap() }
+    val interaction = remember { MutableInteractionSource() }
+
     Surface(
         onClick = onClick,
+        interactionSource = interaction,
         shape = RoundedCornerShape(16.dp),
-        color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth().height(120.dp)
+        color = container,
+        modifier = modifier.fillMaxWidth().height(120.dp).pressScale(interaction)
     ) {
         Column(modifier = Modifier.padding(12.dp).fillMaxSize()) {
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (favicon != null) {
+                    Image(
+                        bitmap = favicon,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp))
+                    )
+                }
                 Spacer(modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
                     Icon(
@@ -110,7 +151,7 @@ private fun TabCard(tab: Tab, isActive: Boolean, onClick: () -> Unit, onClose: (
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Start,
-                color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (isActive) colors.onPrimaryContainer else colors.onSurfaceVariant
             )
         }
     }

@@ -2,8 +2,13 @@ package com.surffountain.browser
 
 import android.app.Application
 import android.app.DownloadManager
+import android.content.ComponentCallbacks2
 import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
+import android.webkit.WebView
 import androidx.core.content.ContextCompat
+import com.surffountain.browser.browser.webview.WebViewPool
 import com.surffountain.browser.data.repository.DownloadRepository
 import com.surffountain.browser.downloads.DownloadCompletionReceiver
 import dagger.hilt.android.HiltAndroidApp
@@ -26,6 +31,9 @@ class SurfFountainApplication : Application() {
     @Inject
     lateinit var downloadRepository: DownloadRepository
 
+    @Inject
+    lateinit var webViewPool: WebViewPool
+
     private val appScope = CoroutineScope(SupervisorJob())
 
     override fun onCreate() {
@@ -45,5 +53,30 @@ class SurfFountainApplication : Application() {
             ContextCompat.RECEIVER_EXPORTED
         )
         appScope.launch { downloadRepository.reconcile(applicationContext) }
+
+        // The first WebView in a process pays a one-off start-up cost (loading
+        // the browser engine). Pay it a moment after launch, while the user is
+        // still looking at the first frame, so the first real page does not.
+        Handler(Looper.getMainLooper()).postDelayed({
+            try {
+                WebView(applicationContext).destroy()
+            } catch (_: Exception) {
+                // No WebView provider available right now; nothing to warm up.
+            }
+        }, 400)
+    }
+
+    /**
+     * Android is short on memory: keep only the tab on screen alive. Every
+     * other tab's state is saved first, so it comes back as it was.
+     */
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE
+        ) {
+            webViewPool.trimForMemory()
+        }
     }
 }

@@ -6,7 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.surffountain.browser.browser.model.Tab
 import com.surffountain.browser.browser.webview.BLANK_URL
+import com.surffountain.browser.browser.webview.TabStateStore
 import com.surffountain.browser.browser.webview.WebViewEventListener
+import com.surffountain.browser.browser.webview.WebViewPool
+import com.surffountain.browser.data.cache.FaviconCache
 import com.surffountain.browser.data.local.entity.TabEntity
 import com.surffountain.browser.data.preferences.SettingsDataStore
 import com.surffountain.browser.data.repository.BookmarkRepository
@@ -15,7 +18,9 @@ import com.surffountain.browser.data.repository.HistoryRepository
 import com.surffountain.browser.data.repository.TabRepository
 import com.surffountain.browser.utils.UrlUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +32,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 
 data class BrowserUiState(
@@ -42,17 +51,15 @@ data class BrowserUiState(
 fun isHomeUrl(url: String): Boolean = url.isBlank() || url == SettingsDataStore.HOME_SENTINEL
 
 /**
- * Owns tab state and is the single [WebViewEventListener] for whichever tab
- * is currently on-screen. It does NOT own the WebView itself (that's a
- * platform View, created and held by BrowserScreen's AndroidView) — this
- * keeps the ViewModel free of Android View references.
+ * Owns tab state. Every tab has its own WebView (held by [webViewPool], not
+ * by this class), and each WebView reports to its OWN tab through
+ * [listenerFor], so a page still loading in a background tab can never
+ * overwrite whichever tab is on screen.
  *
- * Tab-switch protocol the Composable follows:
- *  1. call [captureWebViewState] for the outgoing tab (webView.saveState)
- *  2. call [switchToTab]
- *  3. read the new [BrowserUiState.activeTab] and either
- *     webView.restoreState(tab.webViewState) if present, or
- *     webView.loadUrl(tab.url) for a fresh tab.
+ * A tab's saved WebView state ([Tab.webViewState]) is only used to rebuild a
+ * WebView that no longer exists: after it was evicted to save memory, or
+ * after the app process was killed. It is mirrored to disk by
+ * [TabStateStore] so it survives the latter.
  */
 @HiltViewModel
 class BrowserViewModel @Inject constructor(
@@ -60,8 +67,12 @@ class BrowserViewModel @Inject constructor(
     private val historyRepository: HistoryRepository,
     private val bookmarkRepository: BookmarkRepository,
     private val downloadRepository: DownloadRepository,
-    private val settingsDataStore: SettingsDataStore
-) : ViewModel(), WebViewEventListener {
+    private val settingsDataStore: SettingsDataStore,
+    private val tabStateStore: TabStateStore,
+    private val faviconCache: FaviconCache,
+    /** One live WebView per tab; see WebViewPool. Exposed for BrowserScreen. */
+    val webViewPool: WebViewPool
+) : ViewModel() {
 
     private val _tabs = MutableStateFlow<List<Tab>>(emptyList())
     private val _activeTabId = MutableStateFlow<String?>(null)
@@ -111,6 +122,7 @@ class BrowserViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     init {
+        webViewPool.stateSink = { tabId, state -> captureWebViewState(tabId, state) }
         initJob = viewModelScope.launch { restoreSession() }
         // Remember which tab was on screen so the next cold start can decide
         // whether to reuse it (it was the blank Home page) or open a new one.
@@ -130,13 +142,24 @@ class BrowserViewModel @Inject constructor(
         val saved = tabRepository.getSavedTabs()
         val lastActiveId = settingsDataStore.lastActiveTabId.first()
         val restored = saved.map { entity ->
-            Tab(id = entity.id, url = entity.url, title = entity.title, isPrivate = entity.isPrivate)
+            val host = hostOf(entity.url)
+            Tab(
+                id = entity.id,
+                url = entity.url,
+                title = entity.title,
+                isPrivate = entity.isPrivate,
+                favicon = faviconCache.load(host),
+                webViewState = if (isHomeUrl(entity.url)) null else withContext(Dispatchers.IO) {
+                    tabStateStore.load(entity.id)
+                }
+            )
         }
         val reusable = restored.firstOrNull { it.id == lastActiveId && isHomeUrl(it.url) }
         restored
             .filter { isHomeUrl(it.url) && it.id != reusable?.id }
             .forEach { tabRepository.deleteTab(it.id) }
         _tabs.value = restored.filterNot { isHomeUrl(it.url) } + listOfNotNull(reusable)
+        withContext(Dispatchers.IO) { tabStateStore.prune(_tabs.value.map { it.id }.toSet()) }
         if (reusable != null) {
             _activeTabId.value = reusable.id
             persistTabs()
@@ -180,7 +203,9 @@ class BrowserViewModel @Inject constructor(
         if (_activeTabId.value == tabId) {
             _activeTabId.value = remaining.lastOrNull()?.id
         }
+        webViewPool.retainOnly(remaining.map { it.id }.toSet())
         viewModelScope.launch {
+            withContext(Dispatchers.IO) { tabStateStore.delete(tabId) }
             tabRepository.deleteTab(tabId)
             if (remaining.isEmpty()) createTab(url = null, private = false)
         }
@@ -200,9 +225,10 @@ class BrowserViewModel @Inject constructor(
         _isTabSwitcherVisible.value = false
     }
 
-    /** See the class kdoc for the tab-switch protocol this is step 1 of. */
     fun captureWebViewState(tabId: String, state: Bundle) {
+        if (_tabs.value.none { it.id == tabId }) return
         updateTab(tabId) { it.copy(webViewState = state) }
+        viewModelScope.launch(Dispatchers.IO) { tabStateStore.save(tabId, state) }
     }
 
     fun navigateActiveTabTo(url: String) {
@@ -242,29 +268,90 @@ class BrowserViewModel @Inject constructor(
         }
     }
 
-    // ---- WebViewEventListener, driven by the active tab's WebView ---------
+    // ---- WebView events, one listener per tab ------------------------------
 
-    override fun onPageStarted(url: String) {
-        if (url == BLANK_URL) return
-        val id = _activeTabId.value ?: return
-        flushBlockedCountToTotal(id)
-        updateTab(id) { it.copy(url = url, isLoading = true, progress = 0, blockedCount = 0) }
+    /** The listener a tab's WebView reports to. Bound to [tabId] for life. */
+    fun listenerFor(tabId: String): WebViewEventListener = object : WebViewEventListener {
+        override fun onPageStarted(url: String) = pageStarted(tabId, url)
+        override fun onPageFinished(url: String, title: String?) = pageFinished(tabId, url, title)
+        override fun onProgressChanged(progress: Int) = progressChanged(tabId, progress)
+        override fun onReceivedTitle(title: String) = updateTab(tabId) { it.copy(title = title) }
+        override fun onReceivedIcon(icon: Bitmap?) = receivedIcon(tabId, icon)
+        override fun onRequestBlocked(host: String) = requestBlocked(tabId)
+        override fun onNavigationStateChanged(canGoBack: Boolean, canGoForward: Boolean) =
+            this@BrowserViewModel.onNavigationStateChanged(tabId, canGoBack, canGoForward)
     }
 
-    override fun onPageFinished(url: String, title: String?) {
+    private fun pageStarted(tabId: String, url: String) {
         if (url == BLANK_URL) return
-        val id = _activeTabId.value ?: return
-        updateTab(id) { it.copy(url = url, isLoading = false, title = title ?: it.title) }
+        flushBlockedCountToTotal(tabId)
+        pendingBlocked[tabId]?.set(0)
+        val icon = faviconCache.peek(hostOf(url))
+        updateTab(tabId) {
+            it.copy(
+                url = url,
+                isLoading = true,
+                progress = 0,
+                blockedCount = 0,
+                favicon = icon ?: it.favicon
+            )
+        }
+    }
+
+    private fun pageFinished(tabId: String, url: String, title: String?) {
+        if (url == BLANK_URL) return
+        updateTab(tabId) { it.copy(url = url, isLoading = false, progress = 100, title = title ?: it.title) }
         persistTabs()
-        val tab = _tabs.value.firstOrNull { it.id == id } ?: return
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
         // WebViewClient.onPageFinished genuinely fires more than once for a
         // single page a human would call "one visit" — once per iframe, and
         // again as redirects settle. One recorded entry per genuine URL
         // change, per tab.
-        if (!tab.isPrivate && lastRecordedHistoryUrl[id] != url) {
-            lastRecordedHistoryUrl[id] = url
+        if (!tab.isPrivate && lastRecordedHistoryUrl[tabId] != url) {
+            lastRecordedHistoryUrl[tabId] = url
             viewModelScope.launch {
                 historyRepository.recordVisit(tab.url, tab.title.ifBlank { tab.url })
+            }
+        }
+    }
+
+    /**
+     * WebView reports progress up to ~100 times per page. Every report used
+     * to rebuild the whole screen, which is what made loading feel janky, so
+     * only changes of 5 points or more (and the final 100) get through.
+     */
+    private fun progressChanged(tabId: String, progress: Int) {
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        if (progress < 100 && progress >= tab.progress && progress - tab.progress < 5) return
+        updateTab(tabId) { it.copy(progress = progress) }
+    }
+
+    private fun receivedIcon(tabId: String, icon: Bitmap?) {
+        if (icon == null) return
+        updateTab(tabId) { it.copy(favicon = icon) }
+        val url = _tabs.value.firstOrNull { it.id == tabId }?.url ?: return
+        val host = hostOf(url)
+        if (host.isNotBlank()) {
+            viewModelScope.launch { faviconCache.save(host, icon) }
+        }
+    }
+
+    // shouldInterceptRequest can report hundreds of blocked requests per
+    // page, from background threads. They are counted here and published to
+    // the UI at most four times a second instead of once each.
+    private val pendingBlocked = ConcurrentHashMap<String, AtomicInteger>()
+    private val blockedFlushScheduled = AtomicBoolean(false)
+
+    private fun requestBlocked(tabId: String) {
+        pendingBlocked.getOrPut(tabId) { AtomicInteger() }.incrementAndGet()
+        if (blockedFlushScheduled.compareAndSet(false, true)) {
+            viewModelScope.launch {
+                delay(250)
+                blockedFlushScheduled.set(false)
+                for (id in pendingBlocked.keys.toList()) {
+                    val added = pendingBlocked[id]?.getAndSet(0) ?: 0
+                    if (added > 0) updateTab(id) { it.copy(blockedCount = it.blockedCount + added) }
+                }
             }
         }
     }
@@ -281,29 +368,10 @@ class BrowserViewModel @Inject constructor(
      *  without this the progress bar would stay up forever. */
     fun onLoadStopped() = onDownloadDetected()
 
-    override fun onProgressChanged(progress: Int) {
-        val id = _activeTabId.value ?: return
-        updateTab(id) { it.copy(progress = progress) }
-    }
-
-    override fun onReceivedTitle(title: String) {
-        val id = _activeTabId.value ?: return
-        updateTab(id) { it.copy(title = title) }
-    }
-
-    override fun onReceivedIcon(icon: Bitmap?) {
-        val id = _activeTabId.value ?: return
-        updateTab(id) { it.copy(favicon = icon) }
-    }
-
-    override fun onRequestBlocked(host: String) {
-        val id = _activeTabId.value ?: return
-        updateTab(id) { it.copy(blockedCount = it.blockedCount + 1) }
-    }
-
-    override fun onNavigationStateChanged(canGoBack: Boolean, canGoForward: Boolean) {
-        val id = _activeTabId.value ?: return
-        updateTab(id) { it.copy(canGoBack = canGoBack, canGoForward = canGoForward) }
+    fun onNavigationStateChanged(tabId: String, canGoBack: Boolean, canGoForward: Boolean) {
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        if (tab.canGoBack == canGoBack && tab.canGoForward == canGoForward) return
+        updateTab(tabId) { it.copy(canGoBack = canGoBack, canGoForward = canGoForward) }
     }
 
     // ---- internal -----------------------------------------------------------
@@ -338,5 +406,14 @@ class BrowserViewModel @Inject constructor(
             }
             tabRepository.saveTabs(entities)
         }
+    }
+
+    private fun hostOf(url: String): String =
+        if (isHomeUrl(url)) "" else url.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore(':')
+
+    override fun onCleared() {
+        webViewPool.stateSink = null
+        webViewPool.destroyAll()
+        super.onCleared()
     }
 }

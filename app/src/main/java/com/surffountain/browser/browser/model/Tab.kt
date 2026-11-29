@@ -2,12 +2,19 @@ package com.surffountain.browser.browser.model
 
 import android.graphics.Bitmap
 import android.os.Bundle
+import androidx.compose.runtime.Immutable
 
 /**
  * In-memory tab state. Deliberately separate from [TabEntity][com.surffountain.browser.data.local.entity.TabEntity],
  * which is the persisted subset (no Bitmap, no WebView Bundle — see that
  * class's kdoc for why).
+ *
+ * Marked @Immutable although it holds a Bitmap and a Bundle: neither is ever
+ * mutated after it is stored here (a changed one is always a new object via
+ * copy()), and without the promise Compose treats every Tab as changed on
+ * every update and redraws far more than needed.
  */
+@Immutable
 data class Tab(
     val id: String,
     val url: String = "",

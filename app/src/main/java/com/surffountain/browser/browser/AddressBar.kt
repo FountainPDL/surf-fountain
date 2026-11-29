@@ -1,6 +1,13 @@
 package com.surffountain.browser.browser
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,7 +114,14 @@ fun AddressBar(
                 )
             }
 
-            if (!isFocused) {
+            // The side buttons slide away while typing so the field can grow,
+            // and slide back afterwards, instead of popping in and out.
+            AnimatedVisibility(
+                visible = !isFocused,
+                enter = fadeIn(tween(140)) + expandHorizontally(tween(200)),
+                exit = fadeOut(tween(100)) + shrinkHorizontally(tween(200))
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onToggleBookmark, enabled = canBookmark) {
                     Icon(
                         Icons.Filled.Star,
@@ -129,12 +143,24 @@ fun AddressBar(
                         tint = colorScheme.onSurface
                     )
                 }
+              }
             }
         }
 
-        if (isLoading) {
+        // Eases between progress reports (which now arrive in coarse steps)
+        // and fades out when the page is done, rather than snapping.
+        val animatedProgress by animateFloatAsState(
+            targetValue = progress.coerceIn(0, 100) / 100f,
+            animationSpec = tween(200),
+            label = "loadProgress"
+        )
+        AnimatedVisibility(
+            visible = isLoading,
+            enter = fadeIn(tween(100)),
+            exit = fadeOut(tween(300))
+        ) {
             LinearProgressIndicator(
-                progress = { (progress.coerceIn(0, 100)) / 100f },
+                progress = { animatedProgress },
                 modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = colorScheme.primary,
                 trackColor = Color.Transparent

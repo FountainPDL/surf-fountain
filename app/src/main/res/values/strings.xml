@@ -181,4 +181,8 @@
     <string name="cd_type_font">Font</string>
     <string name="cd_type_archive">Archive</string>
     <string name="cd_type_other">Embedded</string>
+    <!-- Round 4: smoothness, retention -->
+    <string name="menu_soon">SOON</string>
+    <string name="downloads_clear_all_title">Clear all downloads</string>
+    <string name="downloads_clear_all_body">This removes every entry from the list. The downloaded files stay on your device.</string>
 </resources>
