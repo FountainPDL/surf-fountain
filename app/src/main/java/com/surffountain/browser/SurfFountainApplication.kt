@@ -9,6 +9,7 @@ import android.os.Looper
 import android.webkit.WebView
 import androidx.core.content.ContextCompat
 import com.surffountain.browser.browser.webview.WebViewPool
+import com.surffountain.browser.data.preferences.SettingsDataStore
 import com.surffountain.browser.data.repository.DownloadRepository
 import com.surffountain.browser.downloads.DownloadCompletionReceiver
 import dagger.hilt.android.HiltAndroidApp
@@ -34,11 +35,14 @@ class SurfFountainApplication : Application() {
     @Inject
     lateinit var webViewPool: WebViewPool
 
+    @Inject
+    lateinit var settingsDataStore: SettingsDataStore
+
     private val appScope = CoroutineScope(SupervisorJob())
 
     override fun onCreate() {
         super.onCreate()
-        val receiver = DownloadCompletionReceiver(downloadRepository, appScope)
+        val receiver = DownloadCompletionReceiver(downloadRepository, settingsDataStore, appScope)
         // RECEIVER_EXPORTED, not NOT_EXPORTED: ACTION_DOWNLOAD_COMPLETE is sent
         // by the system download provider, which is a different app from this
         // one. A NOT_EXPORTED receiver is not delivered broadcasts from other

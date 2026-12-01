@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.surffountain.browser.downloads.DeleteBehavior
+import com.surffountain.browser.downloads.DownloadOptions
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +47,12 @@ class SettingsDataStore @Inject constructor(
         val TOTAL_BLOCKED_COUNT = longPreferencesKey("total_blocked_count")
         val PDL_AI_API_KEY = stringPreferencesKey("pdl_ai_api_key")
         val LAST_ACTIVE_TAB_ID = stringPreferencesKey("last_active_tab_id")
+        val DL_WIFI_ONLY = booleanPreferencesKey("dl_wifi_only")
+        val DL_ROAMING = booleanPreferencesKey("dl_roaming")
+        val DL_ASK_BEFORE = booleanPreferencesKey("dl_ask_before")
+        val DL_NOTIFY_PROGRESS = booleanPreferencesKey("dl_notify_progress")
+        val DL_AUTO_OPEN = booleanPreferencesKey("dl_auto_open")
+        val DL_DELETE_BEHAVIOR = stringPreferencesKey("dl_delete_behavior")
     }
 
     val theme: Flow<AppTheme> = context.dataStore.data.map { prefs ->
@@ -113,6 +121,43 @@ class SettingsDataStore @Inject constructor(
      *  fresh one — see BrowserViewModel's init block. */
     val lastActiveTabId: Flow<String?> = context.dataStore.data.map { prefs ->
         prefs[Keys.LAST_ACTIVE_TAB_ID]
+    }
+
+    /** Everything on the Downloads settings screen, as one value. */
+    val downloadOptions: Flow<DownloadOptions> = context.dataStore.data.map { prefs ->
+        DownloadOptions(
+            wifiOnly = prefs[Keys.DL_WIFI_ONLY] ?: false,
+            allowRoaming = prefs[Keys.DL_ROAMING] ?: true,
+            askBeforeDownload = prefs[Keys.DL_ASK_BEFORE] ?: false,
+            showProgressNotification = prefs[Keys.DL_NOTIFY_PROGRESS] ?: true,
+            autoOpen = prefs[Keys.DL_AUTO_OPEN] ?: false,
+            deleteBehavior = runCatching { DeleteBehavior.valueOf(prefs[Keys.DL_DELETE_BEHAVIOR].orEmpty()) }
+                .getOrDefault(DeleteBehavior.ASK)
+        )
+    }
+
+    suspend fun setDownloadWifiOnly(value: Boolean) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.DL_WIFI_ONLY] = value }
+    }
+
+    suspend fun setDownloadRoaming(value: Boolean) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.DL_ROAMING] = value }
+    }
+
+    suspend fun setDownloadAskBefore(value: Boolean) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.DL_ASK_BEFORE] = value }
+    }
+
+    suspend fun setDownloadNotifyProgress(value: Boolean) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.DL_NOTIFY_PROGRESS] = value }
+    }
+
+    suspend fun setDownloadAutoOpen(value: Boolean) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.DL_AUTO_OPEN] = value }
+    }
+
+    suspend fun setDownloadDeleteBehavior(value: DeleteBehavior) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.DL_DELETE_BEHAVIOR] = value.name }
     }
 
     suspend fun setLastActiveTabId(id: String) = writeNonCancellable {

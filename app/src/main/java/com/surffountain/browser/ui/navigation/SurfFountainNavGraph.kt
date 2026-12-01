@@ -14,6 +14,7 @@ import com.surffountain.browser.about.AboutScreen
 import com.surffountain.browser.bookmarks.BookmarksScreen
 import com.surffountain.browser.browser.BrowserScreen
 import com.surffountain.browser.browser.BrowserViewModel
+import com.surffountain.browser.downloads.DownloadSettingsScreen
 import com.surffountain.browser.downloads.DownloadsScreen
 import com.surffountain.browser.history.HistoryScreen
 import com.surffountain.browser.pdlai.PdlAiScreen
@@ -90,7 +91,17 @@ fun SurfFountainNavGraph(navController: NavHostController = rememberNavControlle
             PdlAiScreen(onBack = { navController.popBackStack() })
         }
         composable(Destination.Downloads.route) {
-            DownloadsScreen(onBack = { navController.popBackStack() })
+            DownloadsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenUrl = { url ->
+                    browserViewModel.openNewTab(url)
+                    navController.popBackStack(Destination.Browser.route, inclusive = false)
+                },
+                onOpenSettings = { navController.navigate(Destination.DownloadSettings.route) }
+            )
+        }
+        composable(Destination.DownloadSettings.route) {
+            DownloadSettingsScreen(onBack = { navController.popBackStack() })
         }
     }
 }

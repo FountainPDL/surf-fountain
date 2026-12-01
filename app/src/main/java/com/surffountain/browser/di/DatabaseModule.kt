@@ -26,12 +26,11 @@ object DatabaseModule {
             SurfFountainDatabase::class.java,
             SurfFountainDatabase.DATABASE_NAME
         )
-            // Schema is still moving during active development (this build
-            // adds Downloads + bookmark notes) — destructive fallback wipes
-            // local bookmarks/history/tabs ONCE on this specific update
-            // rather than needing a hand-written Migration for every
-            // schema tweak this early. Swap for real Migrations once
-            // there's real user data worth preserving across upgrades.
+            // Real migrations first, so an upgrade keeps bookmarks, history and
+            // tabs. The destructive fallback now only applies to a database
+            // version that has no migration path at all (it used to wipe
+            // everything on EVERY schema change).
+            .addMigrations(SurfFountainDatabase.MIGRATION_2_3)
             .fallbackToDestructiveMigration()
             .build()
 

@@ -10,7 +10,9 @@ data class DownloadSnapshot(
     val status: DownloadStatus,
     val localUri: String?,
     val totalBytes: Long,
-    val downloadedBytes: Long
+    val downloadedBytes: Long,
+    /** DownloadManager.COLUMN_REASON: an ERROR_* / HTTP code when failed, a PAUSED_* code when paused. */
+    val reason: Int = 0
 ) {
     val isFinished: Boolean get() = status == DownloadStatus.COMPLETE || status == DownloadStatus.FAILED
 
@@ -37,6 +39,7 @@ object DownloadSync {
             val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
             val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
             val soFarIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
             while (cursor.moveToNext()) {
                 val systemStatus = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
                 result += DownloadSnapshot(
@@ -50,7 +53,8 @@ object DownloadSync {
                     },
                     localUri = if (uriIdx >= 0) cursor.getString(uriIdx) else null,
                     totalBytes = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L,
-                    downloadedBytes = if (soFarIdx >= 0) cursor.getLong(soFarIdx) else 0L
+                    downloadedBytes = if (soFarIdx >= 0) cursor.getLong(soFarIdx) else 0L,
+                    reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else 0
                 )
             }
         }

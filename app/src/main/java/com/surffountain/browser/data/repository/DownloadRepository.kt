@@ -17,14 +17,16 @@ class DownloadRepository @Inject constructor(
         systemDownloadId: Long,
         url: String,
         fileName: String,
-        mimeType: String?
+        mimeType: String?,
+        referrer: String? = null
     ): Long = downloadDao.insert(
         DownloadEntity(
             systemDownloadId = systemDownloadId,
             url = url,
             fileName = fileName,
             mimeType = mimeType,
-            status = DownloadStatus.RUNNING
+            status = DownloadStatus.RUNNING,
+            referrer = referrer
         )
     )
 
@@ -33,8 +35,9 @@ class DownloadRepository @Inject constructor(
         systemDownloadId: Long,
         status: DownloadStatus,
         localUri: String?,
-        totalBytes: Long
-    ): Int = downloadDao.updateStatus(systemDownloadId, status, localUri, totalBytes)
+        totalBytes: Long,
+        failureReason: Int? = null
+    ): Int = downloadDao.updateStatus(systemDownloadId, status, localUri, totalBytes, failureReason)
 
     /**
      * Brings every unfinished row in line with what the system DownloadManager
@@ -51,14 +54,28 @@ class DownloadRepository @Inject constructor(
         for (row in unfinished) {
             val snapshot = snapshots[row.systemDownloadId]
             if (snapshot == null) {
-                downloadDao.updateStatus(row.systemDownloadId, DownloadStatus.FAILED, null, row.totalBytes)
+                downloadDao.updateStatus(row.systemDownloadId, DownloadStatus.FAILED, null, row.totalBytes, null)
             } else if (snapshot.isFinished) {
-                downloadDao.updateStatus(row.systemDownloadId, snapshot.status, snapshot.localUri, snapshot.totalBytes)
+                val reason = if (snapshot.status == DownloadStatus.FAILED) snapshot.reason else null
+                downloadDao.updateStatus(row.systemDownloadId, snapshot.status, snapshot.localUri, snapshot.totalBytes, reason)
             }
         }
     }
 
+    suspend fun findBySystemId(systemDownloadId: Long): DownloadEntity? = downloadDao.findBySystemId(systemDownloadId)
+
+    suspend fun getByIds(ids: List<Long>): List<DownloadEntity> = downloadDao.getByIds(ids)
+
+    suspend fun rename(id: Long, fileName: String) = downloadDao.rename(id, fileName)
+
+    suspend fun resetForRetry(id: Long, systemDownloadId: Long) =
+        downloadDao.resetForRetry(id, systemDownloadId, System.currentTimeMillis())
+
+    suspend fun restore(downloads: List<DownloadEntity>) = downloadDao.insertAll(downloads)
+
     suspend fun delete(id: Long) = downloadDao.delete(id)
+
+    suspend fun deleteByIds(ids: List<Long>) = downloadDao.deleteByIds(ids)
 
     suspend fun clearAll() = downloadDao.clearAll()
 }

@@ -82,6 +82,8 @@ import com.surffountain.browser.contentdownloader.AssetScanner
 import com.surffountain.browser.contentdownloader.ContentDownloaderSheet
 import com.surffountain.browser.contentdownloader.ContentScanState
 import com.surffountain.browser.data.preferences.SettingsDataStore
+import com.surffountain.browser.downloads.DownloadConfirmDialog
+import com.surffountain.browser.downloads.DownloadOptions
 import com.surffountain.browser.downloads.DownloadStarter
 import com.surffountain.browser.home.HomeScreen
 import com.surffountain.browser.ui.components.ComingSoonDialog
@@ -124,6 +126,7 @@ fun BrowserScreen(
     var isFullscreen by remember { mutableStateOf(false) }
     var customView by remember { mutableStateOf<View?>(null) }
     var contentScan by remember { mutableStateOf<ContentScanState?>(null) }
+    var pendingDownload by remember { mutableStateOf<PendingDownload?>(null) }
     val customViewCallbackHolder = remember { arrayOfNulls<WebChromeClient.CustomViewCallback>(1) }
     val fileCallbackHolder = remember { arrayOfNulls<ValueCallback<Array<Uri>>>(1) }
 
@@ -192,7 +195,9 @@ fun BrowserScreen(
                 contentDisposition: String?,
                 mimeType: String?
             ) {
-                handleDownload(context, webView, url, userAgent, contentDisposition, mimeType, viewModel)
+                handleDownload(context, webView, url, userAgent, contentDisposition, mimeType, viewModel) {
+                    pendingDownload = it
+                }
             }
         }
         onDispose {
@@ -510,6 +515,19 @@ fun BrowserScreen(
         ComingSoonDialog(featureName = feature, onDismiss = { comingSoonFeature = null })
     }
 
+    // Only shown when "Ask before downloading" is on in Downloads settings.
+    pendingDownload?.let { pending ->
+        DownloadConfirmDialog(
+            url = pending.url,
+            suggestedName = pending.suggestedName,
+            onConfirm = { name ->
+                beginDownload(context, viewModel, pending, name)
+                pendingDownload = null
+            },
+            onDismiss = { pendingDownload = null }
+        )
+    }
+
     contentScan?.let { scanState ->
         ContentDownloaderSheet(
             state = scanState,
@@ -521,7 +539,10 @@ fun BrowserScreen(
                 var started = 0
                 var firstError: String? = null
                 assets.forEach { asset ->
-                    startDownload(context, viewModel, asset.url, userAgent, null, null, referer)
+                    startDownload(
+                        context, viewModel, asset.url, userAgent, null, null, referer,
+                        viewModel.downloadOptions.value, null
+                    )
                         .onSuccess { started++ }
                         .onFailure { if (firstError == null) firstError = it.message }
                 }
@@ -556,6 +577,16 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/** A download waiting for the user to confirm its name (see "Ask before downloading"). */
+private data class PendingDownload(
+    val url: String,
+    val userAgent: String?,
+    val contentDisposition: String?,
+    val mimeType: String?,
+    val referer: String?,
+    val suggestedName: String
+)
+
 /**
  * Common path for both download-detection routes (proactive extension
  * sniffing in shouldOverrideUrlLoading, and the setDownloadListener
@@ -570,11 +601,36 @@ private fun handleDownload(
     userAgent: String?,
     contentDisposition: String?,
     mimeType: String?,
-    viewModel: BrowserViewModel
+    viewModel: BrowserViewModel,
+    onAsk: (PendingDownload) -> Unit
 ) {
     webView.stopLoading()
     viewModel.onDownloadDetected()
-    startDownload(context, viewModel, url, userAgent, contentDisposition, mimeType, webView.url)
+    val pending = PendingDownload(
+        url = url,
+        userAgent = userAgent,
+        contentDisposition = contentDisposition,
+        mimeType = mimeType,
+        referer = webView.url,
+        suggestedName = DownloadStarter.suggestedFileName(url, contentDisposition, mimeType)
+    )
+    if (viewModel.downloadOptions.value.askBeforeDownload) {
+        onAsk(pending)
+    } else {
+        beginDownload(context, viewModel, pending, null)
+    }
+}
+
+private fun beginDownload(
+    context: Context,
+    viewModel: BrowserViewModel,
+    pending: PendingDownload,
+    fileNameOverride: String?
+) {
+    startDownload(
+        context, viewModel, pending.url, pending.userAgent, pending.contentDisposition,
+        pending.mimeType, pending.referer, viewModel.downloadOptions.value, fileNameOverride
+    )
         .onSuccess { fileName -> toast(context, R.string.download_started_toast, fileName) }
         .onFailure { error -> toast(context, R.string.download_failed_toast, error.message ?: "unknown error") }
 }
@@ -588,11 +644,15 @@ private fun startDownload(
     userAgent: String?,
     contentDisposition: String?,
     mimeType: String?,
-    referer: String?
+    referer: String?,
+    options: DownloadOptions,
+    fileNameOverride: String?
 ): Result<String> {
-    val enqueued = DownloadStarter.enqueue(context, url, userAgent, contentDisposition, mimeType, referer)
+    val enqueued = DownloadStarter.enqueue(
+        context, url, userAgent, contentDisposition, mimeType, referer, options, fileNameOverride
+    )
     enqueued.onSuccess { (systemId, fileName) ->
-        viewModel.recordDownload(systemId, url, fileName, mimeType)
+        viewModel.recordDownload(systemId, url, fileName, mimeType, referer)
     }
     return enqueued.map { it.second }
 }

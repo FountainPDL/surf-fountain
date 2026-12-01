@@ -1,6 +1,6 @@
 # Surf Fountain status
 
-Last updated with delivery round 4. "Real" means the code path exists and was
+Last updated with delivery round 5. "Real" means the code path exists and was
 read through carefully; nothing below has been run on a device by the author
 of the change. Verify on a real build before trusting it.
 
@@ -15,6 +15,15 @@ of the change. Verify on a real build before trusting it.
 - Motion: screen transitions, tab switcher open/close and card animations, a tile-based
   menu sheet with staggered entrance, eased progress bar, animated address bar, Home fade,
   Downloads list with swipe-to-delete, progress bars and item animation.
+- Downloads page (informed by Chrome, Firefox, Samsung Internet, Opera and Brave): search, type
+  filter chips, sort (newest/oldest/name/size/type), date headers, "Using X of Y" storage line,
+  multi-select (long-press) with share / delete / retry, swipe to remove with Undo, live progress,
+  paused and failure reasons in plain words, "file missing" detection, summary of what is running.
+- Per-file menu: Open, Open with, Share file, Share link, Copy link, Rename, Open source page,
+  Download again, Retry, Cancel, Details, Select, Remove from list, Delete from device.
+- Download settings: ask before downloading (edit the name), open automatically (media and
+  documents only), progress notifications, Wi-Fi only, roaming, delete behaviour.
+- The database now has a real migration (2 to 3), so bookmarks, history and tabs survive this update.
 - Smoother loading: progress and blocked-count updates are throttled; WebView is warmed up
   shortly after launch.
 - Back / Forward state pushed from the WebView client (not polled).
@@ -35,6 +44,10 @@ Add to..., Zoom level, Desktop layout, Open in app, Find in page,
 Save as PDF, Take snapshot.
 
 ## Known limits
+- Downloads use Android's system DownloadManager: no manual pause/resume and no parallel
+  (multi-connection) downloading. It resumes by itself when the network returns. Real pause/resume
+  would need an in-app download engine (a larger project).
+- Rename and share go through MediaStore and are best-effort; a failure shows a message.
 - Content Downloader has no thumbnails; data:/blob: items are counted, not downloadable.
 - Camera / microphone / location requests from web pages are not granted.
 - Database migrations are still destructive (`fallbackToDestructiveMigration`);

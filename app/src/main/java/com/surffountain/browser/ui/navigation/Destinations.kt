@@ -7,6 +7,7 @@ sealed class Destination(val route: String) {
     data object Settings : Destination("settings")
     data object PdlAi : Destination("pdl_ai")
     data object Downloads : Destination("downloads")
+    data object DownloadSettings : Destination("download_settings")
     data object About : Destination("about")
     data object SearchEngine : Destination("search_engine")
 }

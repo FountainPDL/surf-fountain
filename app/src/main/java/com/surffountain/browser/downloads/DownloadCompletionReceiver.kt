@@ -5,9 +5,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.surffountain.browser.data.local.entity.DownloadStatus
+import com.surffountain.browser.data.preferences.SettingsDataStore
 import com.surffountain.browser.data.repository.DownloadRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -22,6 +24,7 @@ import kotlinx.coroutines.launch
  */
 class DownloadCompletionReceiver(
     private val repository: DownloadRepository,
+    private val settings: SettingsDataStore,
     private val scope: CoroutineScope
 ) : BroadcastReceiver() {
 
@@ -34,12 +37,16 @@ class DownloadCompletionReceiver(
         scope.launch {
             val snapshot = DownloadSync.query(appContext, listOf(systemId)).firstOrNull()
             val status = snapshot?.status ?: DownloadStatus.FAILED
-            var rows = repository.markStatus(systemId, status, snapshot?.localUri, snapshot?.totalBytes ?: -1L)
+            val reason = if (status == DownloadStatus.FAILED) snapshot?.reason else null
+            var rows = repository.markStatus(systemId, status, snapshot?.localUri, snapshot?.totalBytes ?: -1L, reason)
             var attempts = 0
             while (rows == 0 && attempts < 6) {
                 delay(500)
-                rows = repository.markStatus(systemId, status, snapshot?.localUri, snapshot?.totalBytes ?: -1L)
+                rows = repository.markStatus(systemId, status, snapshot?.localUri, snapshot?.totalBytes ?: -1L, reason)
                 attempts++
+            }
+            if (status == DownloadStatus.COMPLETE && settings.downloadOptions.first().autoOpen) {
+                repository.findBySystemId(systemId)?.let { DownloadFiles.autoOpen(appContext, it) }
             }
         }
     }

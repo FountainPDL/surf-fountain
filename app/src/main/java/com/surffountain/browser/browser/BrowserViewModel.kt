@@ -16,6 +16,7 @@ import com.surffountain.browser.data.repository.BookmarkRepository
 import com.surffountain.browser.data.repository.DownloadRepository
 import com.surffountain.browser.data.repository.HistoryRepository
 import com.surffountain.browser.data.repository.TabRepository
+import com.surffountain.browser.downloads.DownloadOptions
 import com.surffountain.browser.utils.UrlUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -104,9 +105,14 @@ class BrowserViewModel @Inject constructor(
         viewModelScope.launch { settingsDataStore.setShieldsEnabled(enabled) }
     }
 
-    fun recordDownload(systemDownloadId: Long, url: String, fileName: String, mimeType: String?) {
+    /** The Downloads settings, always current (Eagerly, so reading .value never returns a stale default). */
+    val downloadOptions: StateFlow<DownloadOptions> = settingsDataStore.downloadOptions.stateIn(
+        viewModelScope, SharingStarted.Eagerly, DownloadOptions()
+    )
+
+    fun recordDownload(systemDownloadId: Long, url: String, fileName: String, mimeType: String?, referrer: String? = null) {
         viewModelScope.launch {
-            downloadRepository.recordNewDownload(systemDownloadId, url, fileName, mimeType)
+            downloadRepository.recordNewDownload(systemDownloadId, url, fileName, mimeType, referrer)
         }
     }
 

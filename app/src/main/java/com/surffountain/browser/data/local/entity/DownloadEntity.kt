@@ -23,5 +23,9 @@ data class DownloadEntity(
     val status: DownloadStatus = DownloadStatus.PENDING,
     val totalBytes: Long = -1,
     val localUri: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** The page the download was started from (Referer). Lets "Open source page" and "Retry" work. */
+    val referrer: String? = null,
+    /** DownloadManager's error code when [status] is FAILED, otherwise null. */
+    val failureReason: Int? = null
 )
