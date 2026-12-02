@@ -2,6 +2,7 @@ package com.surffountain.browser.ui.motion
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -13,9 +14,14 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.compose.ui.composed
 
 /**
@@ -64,4 +70,20 @@ fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Floa
         label = "pressScale"
     )
     this.scale(scale)
+}
+
+/**
+ * Fades and lifts an element into place, [index] x 45 ms after the first one,
+ * so a page's blocks arrive one after another instead of all at once.
+ */
+fun Modifier.staggeredEntrance(index: Int): Modifier = composed {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay((index * 45L).coerceAtMost(300L))
+        progress.animateTo(1f, tween(320, easing = SfMotion.Emphasized))
+    }
+    this.graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 28.dp.toPx()
+    }
 }

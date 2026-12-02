@@ -1,6 +1,6 @@
 # Surf Fountain status
 
-Last updated with delivery round 5. "Real" means the code path exists and was
+Last updated with delivery round 6. "Real" means the code path exists and was
 read through carefully; nothing below has been run on a device by the author
 of the change. Verify on a real build before trusting it.
 
@@ -15,6 +15,12 @@ of the change. Verify on a real build before trusting it.
 - Motion: screen transitions, tab switcher open/close and card animations, a tile-based
   menu sheet with staggered entrance, eased progress bar, animated address bar, Home fade,
   Downloads list with swipe-to-delete, progress bars and item animation.
+- Customizable New Tab page (Settings > New Tab page, or the pencil on the page): background
+  presets, solid colours or your own photo (kept on the device, with a darkening slider),
+  accent colour, card style (glass / solid / outline), show/hide/reorder sections (title,
+  clock and greeting, blocked-trackers counter, search box, pinned sites, most visited, quick
+  links, PDL AI card), 3-5 tiles per row, round or rounded tiles, optional names, pinned sites
+  you can add, edit, reorder and remove (long-press a tile, or Add to Home in the menu).
 - Downloads page (informed by Chrome, Firefox, Samsung Internet, Opera and Brave): search, type
   filter chips, sort (newest/oldest/name/size/type), date headers, "Using X of Y" storage line,
   multi-select (long-press) with share / delete / retry, swipe to remove with Undo, live progress,
@@ -40,7 +46,7 @@ of the change. Verify on a real build before trusting it.
 
 ## Not built yet (visible as SOON in the app)
 New Private Tab, Add tab to group, Recent tabs, Summarize, Translate,
-Add to..., Zoom level, Desktop layout, Open in app, Find in page,
+Zoom level, Desktop layout, Open in app, Find in page,
 Save as PDF, Take snapshot.
 
 ## Known limits
@@ -48,6 +54,8 @@ Save as PDF, Take snapshot.
   (multi-connection) downloading. It resumes by itself when the network returns. Real pause/resume
   would need an in-app download engine (a larger project).
 - Rename and share go through MediaStore and are best-effort; a failure shows a message.
+- The wallpaper is one photo for the whole page (no slideshow); accent colours apply to the New Tab
+  page, not yet to the whole app.
 - Content Downloader has no thumbnails; data:/blob: items are counted, not downloadable.
 - Camera / microphone / location requests from web pages are not granted.
 - Database migrations are still destructive (`fallbackToDestructiveMigration`);

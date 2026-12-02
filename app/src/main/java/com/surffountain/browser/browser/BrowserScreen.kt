@@ -109,6 +109,7 @@ fun BrowserScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToPdlAi: () -> Unit,
     onNavigateToDownloads: () -> Unit,
+    onNavigateToHomeCustomize: () -> Unit,
     viewModel: BrowserViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -348,7 +349,12 @@ fun BrowserScreen(
                     HomeScreen(
                         totalBlockedCount = totalBlockedCount,
                         onSubmitQuery = { query -> viewModel.submitAddressBarInput(query) },
-                        onOpenPdlAi = onNavigateToPdlAi
+                        onOpenPdlAi = onNavigateToPdlAi,
+                        onCustomize = onNavigateToHomeCustomize,
+                        onOpenBookmarks = onNavigateToBookmarks,
+                        onOpenHistory = onNavigateToHistory,
+                        onOpenDownloads = onNavigateToDownloads,
+                        onOpenSettings = onNavigateToSettings
                     )
                 }
 
@@ -471,7 +477,18 @@ fun BrowserScreen(
                     activeTab?.let { shareText(context, it.url, it.title) }
                 }
             ),
-            soonEntry(stringResource(R.string.menu_add_to), Icons.Filled.Add, soonAction),
+            MenuEntry(
+                label = stringResource(R.string.menu_add_to_home),
+                icon = Icons.Filled.Add,
+                enabled = !isHome,
+                onClick = {
+                    menuExpanded = false
+                    activeTab?.let {
+                        viewModel.addHomeShortcut(it.url, it.title)
+                        toast(context, R.string.home_shortcut_added)
+                    }
+                }
+            ),
             soonEntry(stringResource(R.string.menu_zoom_level), Icons.Filled.Search, soonAction),
             soonEntry(stringResource(R.string.menu_desktop_layout), Icons.Filled.Build, soonAction),
             soonEntry(stringResource(R.string.menu_open_in_app), Icons.AutoMirrored.Filled.ExitToApp, soonAction),

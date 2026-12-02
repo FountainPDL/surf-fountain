@@ -55,6 +55,7 @@ fun SettingsScreen(
     onNavigateToAbout: () -> Unit,
     onNavigateToBookmarks: () -> Unit,
     onNavigateToPdlAi: () -> Unit,
+    onNavigateToHomeCustomize: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
@@ -74,7 +75,6 @@ fun SettingsScreen(
     val sync = stringResource(R.string.settings_sync)
     val siteSettings = stringResource(R.string.settings_site_settings)
     val tabsGroups = stringResource(R.string.settings_tabs_groups)
-    val newTabPage = stringResource(R.string.settings_new_tab_page)
     val accessibility = stringResource(R.string.settings_accessibility)
     val passwordManager = stringResource(R.string.settings_password_manager)
     val autofill = stringResource(R.string.settings_autofill)
@@ -158,7 +158,13 @@ fun SettingsScreen(
                 }
             }
             item { StubRow(stringResource(R.string.settings_tabs_groups)) { soon(tabsGroups) } }
-            item { StubRow(stringResource(R.string.settings_new_tab_page)) { soon(newTabPage) } }
+            item {
+                SettingsRow(
+                    stringResource(R.string.settings_new_tab_page),
+                    stringResource(R.string.settings_new_tab_page_summary),
+                    onNavigateToHomeCustomize
+                )
+            }
             item { StubRow(stringResource(R.string.settings_accessibility)) { soon(accessibility) } }
 
             item { SectionHeader(stringResource(R.string.settings_passwords_autofill)) }

@@ -3,10 +3,20 @@ package com.surffountain.browser.data.preferences
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.surffountain.browser.downloads.DeleteBehavior
+import com.surffountain.browser.home.HomeBackgroundType
+import com.surffountain.browser.home.HomeCardStyle
+import com.surffountain.browser.home.HomeCodec
+import com.surffountain.browser.home.HomePalette
+import com.surffountain.browser.home.HomeSection
+import com.surffountain.browser.home.HomeSettings
+import com.surffountain.browser.home.HomeShortcut
+import com.surffountain.browser.home.TileShape
 import com.surffountain.browser.downloads.DownloadOptions
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.NonCancellable
@@ -53,6 +63,19 @@ class SettingsDataStore @Inject constructor(
         val DL_NOTIFY_PROGRESS = booleanPreferencesKey("dl_notify_progress")
         val DL_AUTO_OPEN = booleanPreferencesKey("dl_auto_open")
         val DL_DELETE_BEHAVIOR = stringPreferencesKey("dl_delete_behavior")
+        val HOME_BG_TYPE = stringPreferencesKey("home_bg_type")
+        val HOME_PRESET = intPreferencesKey("home_preset")
+        val HOME_SOLID = intPreferencesKey("home_solid")
+        val HOME_WALLPAPER_VERSION = intPreferencesKey("home_wallpaper_version")
+        val HOME_DIM = floatPreferencesKey("home_dim")
+        val HOME_ACCENT = intPreferencesKey("home_accent")
+        val HOME_CARD_STYLE = stringPreferencesKey("home_card_style")
+        val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
+        val HOME_SECTIONS_ENABLED = stringPreferencesKey("home_sections_enabled")
+        val HOME_COLUMNS = intPreferencesKey("home_columns")
+        val HOME_TILE_SHAPE = stringPreferencesKey("home_tile_shape")
+        val HOME_LABELS = booleanPreferencesKey("home_labels")
+        val HOME_SHORTCUTS = stringPreferencesKey("home_shortcuts")
     }
 
     val theme: Flow<AppTheme> = context.dataStore.data.map { prefs ->
@@ -123,6 +146,90 @@ class SettingsDataStore @Inject constructor(
         prefs[Keys.LAST_ACTIVE_TAB_ID]
     }
 
+    /** Everything the user can change about the New Tab page, as one value. */
+    val homeSettings: Flow<HomeSettings> = context.dataStore.data.map { prefs ->
+        val defaults = HomeSettings()
+        HomeSettings(
+            backgroundType = prefs[Keys.HOME_BG_TYPE].toEnumOr(defaults.backgroundType),
+            presetIndex = (prefs[Keys.HOME_PRESET] ?: defaults.presetIndex).coerceIn(0, HomePalette.presets.lastIndex),
+            solidColor = prefs[Keys.HOME_SOLID] ?: defaults.solidColor,
+            wallpaperVersion = prefs[Keys.HOME_WALLPAPER_VERSION] ?: 0,
+            dim = (prefs[Keys.HOME_DIM] ?: defaults.dim).coerceIn(0f, 0.7f),
+            accentIndex = (prefs[Keys.HOME_ACCENT] ?: 0).coerceIn(0, HomePalette.accents.lastIndex),
+            cardStyle = prefs[Keys.HOME_CARD_STYLE].toEnumOr(defaults.cardStyle),
+            sectionOrder = HomeCodec.decodeOrder(prefs[Keys.HOME_SECTION_ORDER]),
+            enabledSections = HomeCodec.decodeEnabled(prefs[Keys.HOME_SECTIONS_ENABLED]),
+            columns = (prefs[Keys.HOME_COLUMNS] ?: defaults.columns).coerceIn(3, 5),
+            tileShape = prefs[Keys.HOME_TILE_SHAPE].toEnumOr(defaults.tileShape),
+            showLabels = prefs[Keys.HOME_LABELS] ?: true,
+            shortcuts = HomeCodec.decodeShortcuts(prefs[Keys.HOME_SHORTCUTS])
+        )
+    }
+
+    suspend fun setHomeBackground(type: HomeBackgroundType, presetIndex: Int, solidColor: Int) = writeNonCancellable {
+        context.dataStore.edit {
+            it[Keys.HOME_BG_TYPE] = type.name
+            it[Keys.HOME_PRESET] = presetIndex
+            it[Keys.HOME_SOLID] = solidColor
+        }
+    }
+
+    /** A new wallpaper file is in place: switch to it and bump the version so the page reloads it. */
+    suspend fun setHomeWallpaper() = writeNonCancellable {
+        context.dataStore.edit {
+            it[Keys.HOME_BG_TYPE] = HomeBackgroundType.IMAGE.name
+            it[Keys.HOME_WALLPAPER_VERSION] = (it[Keys.HOME_WALLPAPER_VERSION] ?: 0) + 1
+        }
+    }
+
+    suspend fun setHomeDim(value: Float) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.HOME_DIM] = value }
+    }
+
+    suspend fun setHomeAccent(index: Int) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.HOME_ACCENT] = index }
+    }
+
+    suspend fun setHomeCardStyle(style: HomeCardStyle) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.HOME_CARD_STYLE] = style.name }
+    }
+
+    suspend fun setHomeSections(order: List<HomeSection>, enabled: Set<HomeSection>) = writeNonCancellable {
+        context.dataStore.edit {
+            it[Keys.HOME_SECTION_ORDER] = HomeCodec.encodeOrder(order)
+            it[Keys.HOME_SECTIONS_ENABLED] = HomeCodec.encodeEnabled(enabled)
+        }
+    }
+
+    suspend fun setHomeGrid(columns: Int, shape: TileShape, showLabels: Boolean) = writeNonCancellable {
+        context.dataStore.edit {
+            it[Keys.HOME_COLUMNS] = columns
+            it[Keys.HOME_TILE_SHAPE] = shape.name
+            it[Keys.HOME_LABELS] = showLabels
+        }
+    }
+
+    suspend fun setHomeShortcuts(shortcuts: List<HomeShortcut>) = writeNonCancellable {
+        context.dataStore.edit { it[Keys.HOME_SHORTCUTS] = HomeCodec.encodeShortcuts(shortcuts) }
+    }
+
+    /** Back to the original look. The user's pinned shortcuts are kept. */
+    suspend fun resetHomeLook() = writeNonCancellable {
+        context.dataStore.edit {
+            it.remove(Keys.HOME_BG_TYPE)
+            it.remove(Keys.HOME_PRESET)
+            it.remove(Keys.HOME_SOLID)
+            it.remove(Keys.HOME_DIM)
+            it.remove(Keys.HOME_ACCENT)
+            it.remove(Keys.HOME_CARD_STYLE)
+            it.remove(Keys.HOME_SECTION_ORDER)
+            it.remove(Keys.HOME_SECTIONS_ENABLED)
+            it.remove(Keys.HOME_COLUMNS)
+            it.remove(Keys.HOME_TILE_SHAPE)
+            it.remove(Keys.HOME_LABELS)
+        }
+    }
+
     /** Everything on the Downloads settings screen, as one value. */
     val downloadOptions: Flow<DownloadOptions> = context.dataStore.data.map { prefs ->
         DownloadOptions(
@@ -187,3 +294,7 @@ class SettingsDataStore @Inject constructor(
         const val DEFAULT_SEARCH_TEMPLATE = "https://www.google.com/search?q=%s"
     }
 }
+
+/** An enum stored by name, falling back to [default] for a missing or unknown value. */
+private inline fun <reified T : Enum<T>> String?.toEnumOr(default: T): T =
+    if (this == null) default else runCatching { enumValueOf<T>(this) }.getOrDefault(default)

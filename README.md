@@ -6,14 +6,20 @@ A native Android browser, built and released entirely from a phone —
 Termux + GitHub + GitHub Actions, no Android Studio, no desktop, no local
 SDK, ever.
 
-This is **Phase 0**: a real, working MVP, not a mockup. Everything below is
-actual functioning code — WebView-based multi-tab browsing, bookmarks,
-history, settings, a native New Tab page, an app icon done properly, and a
-CI/release pipeline with the signing setup that makes "package conflicts on
-update" structurally impossible. The bigger subsystems from the full Surf
-Fountain spec (ad/tracker blocking, the Content Downloader, dev tools,
-password manager, sync, the PDL AI assistant) come in after this, one at a
-time — see [docs/ROADMAP.md](docs/ROADMAP.md).
+## The goal
+
+Bring the **full desktop browser experience to mobile** — working the same way
+it does on a PC, not a cut-down "mobile version". Every feature is judged
+against that: if a desktop browser does it, Surf Fountain should do it, in a
+form that works properly on a phone.
+
+It started as **Phase 0** (WebView multi-tab browsing, bookmarks, history,
+settings, a native New Tab page, a CI/release pipeline with the signing setup
+that makes "package conflicts on update" structurally impossible) and has grown
+since: ad/tracker blocking, a per-tab WebView engine that keeps pages alive,
+the Content Downloader, a full Downloads manager, and a customizable New Tab
+page. What is built, what is a stub, and what comes next:
+[docs/STATUS.md](docs/STATUS.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Quick start (Termux)
 

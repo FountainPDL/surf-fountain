@@ -16,6 +16,7 @@ import com.surffountain.browser.browser.BrowserScreen
 import com.surffountain.browser.browser.BrowserViewModel
 import com.surffountain.browser.downloads.DownloadSettingsScreen
 import com.surffountain.browser.downloads.DownloadsScreen
+import com.surffountain.browser.home.HomeCustomizeScreen
 import com.surffountain.browser.history.HistoryScreen
 import com.surffountain.browser.pdlai.PdlAiScreen
 import com.surffountain.browser.search.SearchEngineScreen
@@ -51,7 +52,8 @@ fun SurfFountainNavGraph(navController: NavHostController = rememberNavControlle
                 onNavigateToHistory = { navController.navigate(Destination.History.route) },
                 onNavigateToSettings = { navController.navigate(Destination.Settings.route) },
                 onNavigateToPdlAi = { navController.navigate(Destination.PdlAi.route) },
-                onNavigateToDownloads = { navController.navigate(Destination.Downloads.route) }
+                onNavigateToDownloads = { navController.navigate(Destination.Downloads.route) },
+                onNavigateToHomeCustomize = { navController.navigate(Destination.HomeCustomize.route) }
             )
         }
         composable(Destination.Bookmarks.route) {
@@ -78,7 +80,8 @@ fun SurfFountainNavGraph(navController: NavHostController = rememberNavControlle
                 onNavigateToSearchEngine = { navController.navigate(Destination.SearchEngine.route) },
                 onNavigateToAbout = { navController.navigate(Destination.About.route) },
                 onNavigateToBookmarks = { navController.navigate(Destination.Bookmarks.route) },
-                onNavigateToPdlAi = { navController.navigate(Destination.PdlAi.route) }
+                onNavigateToPdlAi = { navController.navigate(Destination.PdlAi.route) },
+                onNavigateToHomeCustomize = { navController.navigate(Destination.HomeCustomize.route) }
             )
         }
         composable(Destination.SearchEngine.route) {
@@ -102,6 +105,9 @@ fun SurfFountainNavGraph(navController: NavHostController = rememberNavControlle
         }
         composable(Destination.DownloadSettings.route) {
             DownloadSettingsScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Destination.HomeCustomize.route) {
+            HomeCustomizeScreen(onBack = { navController.popBackStack() })
         }
     }
 }

@@ -17,6 +17,7 @@ import com.surffountain.browser.data.repository.DownloadRepository
 import com.surffountain.browser.data.repository.HistoryRepository
 import com.surffountain.browser.data.repository.TabRepository
 import com.surffountain.browser.downloads.DownloadOptions
+import com.surffountain.browser.home.HomeShortcut
 import com.surffountain.browser.utils.UrlUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +110,18 @@ class BrowserViewModel @Inject constructor(
     val downloadOptions: StateFlow<DownloadOptions> = settingsDataStore.downloadOptions.stateIn(
         viewModelScope, SharingStarted.Eagerly, DownloadOptions()
     )
+
+    /** Pins the current page to the New Tab page (menu: Add to Home). A page already pinned is ignored. */
+    fun addHomeShortcut(url: String, title: String) {
+        if (isHomeUrl(url)) return
+        viewModelScope.launch {
+            val current = settingsDataStore.homeSettings.first().shortcuts
+            if (current.any { it.url == url }) return@launch
+            settingsDataStore.setHomeShortcuts(
+                current + HomeShortcut(UUID.randomUUID().toString(), title.ifBlank { url }, url)
+            )
+        }
+    }
 
     fun recordDownload(systemDownloadId: Long, url: String, fileName: String, mimeType: String?, referrer: String? = null) {
         viewModelScope.launch {
