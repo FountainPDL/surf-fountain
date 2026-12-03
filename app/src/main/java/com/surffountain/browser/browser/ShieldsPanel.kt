@@ -16,7 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import com.surffountain.browser.R
+import com.surffountain.browser.ui.components.SiteIcon
 import com.surffountain.browser.privacy.AdBlockEngine
 
 /**
@@ -39,11 +41,15 @@ fun ShieldsPanel(
         text = {
             Column {
                 if (siteHost.isNotBlank()) {
-                    Text(
-                        text = siteHost,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SiteIcon(url = "https://$siteHost/", size = 24.dp)
+                        Text(
+                            text = siteHost,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 10.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                 }
                 Text(

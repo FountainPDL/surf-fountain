@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.surffountain.browser.R
 import com.surffountain.browser.browser.model.Tab
 import com.surffountain.browser.data.preferences.SettingsDataStore
+import com.surffountain.browser.ui.components.SiteIcon
 import com.surffountain.browser.ui.motion.pressScale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,7 +117,7 @@ private fun TabCard(
         animationSpec = tween(200),
         label = "tabCardColor"
     )
-    val favicon = remember(tab.favicon) { tab.favicon?.asImageBitmap() }
+    val isHomeTab = tab.url == SettingsDataStore.HOME_SENTINEL || tab.url.isBlank()
     val interaction = remember { MutableInteractionSource() }
 
     Surface(
@@ -128,12 +129,8 @@ private fun TabCard(
     ) {
         Column(modifier = Modifier.padding(12.dp).fillMaxSize()) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (favicon != null) {
-                    Image(
-                        bitmap = favicon,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp))
-                    )
+                if (!isHomeTab) {
+                    SiteIcon(url = tab.url, label = tab.title, size = 22.dp, shape = RoundedCornerShape(6.dp))
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {

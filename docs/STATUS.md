@@ -1,6 +1,6 @@
 # Surf Fountain status
 
-Last updated with delivery round 6. "Real" means the code path exists and was
+Last updated with delivery round 7. "Real" means the code path exists and was
 read through carefully; nothing below has been run on a device by the author
 of the change. Verify on a real build before trusting it.
 
@@ -15,6 +15,11 @@ of the change. Verify on a real build before trusting it.
 - Motion: screen transitions, tab switcher open/close and card animations, a tile-based
   menu sheet with staggered entrance, eased progress bar, animated address bar, Home fade,
   Downloads list with swipe-to-delete, progress bars and item animation.
+- Real site icons everywhere a site is shown (bookmarks, history, pinned sites and most-visited tiles,
+  tab switcher, downloads, search engines, Shields panel): taken from the page when it loads, otherwise
+  fetched from the site itself (its own icon links, Apple touch icons first, then /favicon.ico), cached in
+  memory and on disk. No third-party icon service, so nothing about the sites you use is sent to anyone else.
+  Until an icon arrives (or if a site has none) the first letter is shown on a colour that is stable per site.
 - Customizable New Tab page (Settings > New Tab page, or the pencil on the page): background
   presets, solid colours or your own photo (kept on the device, with a darkening slider),
   accent colour, card style (glass / solid / outline), show/hide/reorder sections (title,

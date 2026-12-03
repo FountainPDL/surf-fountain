@@ -18,6 +18,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -86,6 +87,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.surffountain.browser.R
 import com.surffountain.browser.data.local.entity.DownloadEntity
 import com.surffountain.browser.data.local.entity.DownloadStatus
+import com.surffountain.browser.ui.components.SiteIcon
 import com.surffountain.browser.ui.theme.FountainPurple
 import com.surffountain.browser.ui.theme.PureWhite
 import com.surffountain.browser.ui.util.AdaptiveContentWidth
@@ -703,13 +705,17 @@ private fun DownloadRow(
             supportingContent = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     val problem = missing || item.status == DownloadStatus.FAILED
-                    Text(
-                        text = statusLine(item, snapshot, missing),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (problem) colors.error else colors.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SiteIcon(url = item.referrer ?: item.url, size = 14.dp)
+                        Text(
+                            text = statusLine(item, snapshot, missing),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (problem) colors.error else colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
+                    }
                     if (item.status == DownloadStatus.RUNNING || item.status == DownloadStatus.PENDING) {
                         DownloadProgressBar(percent = snapshot?.percent ?: -1)
                     }

@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.surffountain.browser.R
 import com.surffountain.browser.data.preferences.SettingsDataStore
+import com.surffountain.browser.ui.components.SiteIcon
 import com.surffountain.browser.ui.theme.FountainNewTabGradient
 import com.surffountain.browser.ui.util.AdaptiveContentWidth
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -450,7 +451,8 @@ fun HomeCustomizeScreen(
                     }
                     settings.shortcuts.forEachIndexed { index, shortcut ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            SiteIcon(url = shortcut.url, label = shortcut.title, size = 36.dp)
+                            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
                                 Text(shortcut.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     shortcut.url,

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.surffountain.browser.R
+import com.surffountain.browser.ui.components.SiteIcon
 import com.surffountain.browser.ui.util.AdaptiveContentWidth
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,6 +51,7 @@ fun SearchEngineScreen(
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(SearchEngine.values().toList()) { engine ->
                 ListItem(
+                    leadingContent = { SiteIcon(url = engine.template, label = engine.displayName, size = 36.dp) },
                     headlineContent = { Text(engine.displayName) },
                     trailingContent = {
                         RadioButton(selected = engine.template == currentTemplate, onClick = null)

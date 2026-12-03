@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.surffountain.browser.R
+import com.surffountain.browser.ui.components.SiteIcon
 import com.surffountain.browser.ui.motion.staggeredEntrance
 import com.surffountain.browser.ui.theme.FountainNewTabGradient
 import com.surffountain.browser.ui.theme.FountainRedLight
@@ -404,38 +405,26 @@ private fun ShortcutTile(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
-    val host = remember(tile.url) { tile.url.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore(':') }
-    val icon by produceState<ImageBitmap?>(null, host) { value = viewModel.favicon(host)?.asImageBitmap() }
     val shape = if (settings.tileShape == TileShape.CIRCLE) CircleShape else RoundedCornerShape(16.dp)
     val pinnedId = tile.pinnedId
 
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
         Box {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(shape)
-                    .background(look.onBackground.copy(alpha = 0.15f))
-                    .combinedClickable(
-                        onClick = { onOpen(tile.url) },
-                        onLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            menuOpen = true
-                        }
-                    )
-            ) {
-                val bitmap = icon
-                if (bitmap != null) {
-                    Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(30.dp))
-                } else {
-                    Text(
-                        text = tile.title.take(1).uppercase(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = look.onBackground
-                    )
-                }
-            }
+            SiteIcon(
+                url = tile.url,
+                label = tile.title,
+                size = 56.dp,
+                shape = shape,
+                containerColor = look.onBackground.copy(alpha = 0.15f),
+                letterColor = look.onBackground,
+                modifier = Modifier.combinedClickable(
+                    onClick = { onOpen(tile.url) },
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuOpen = true
+                    }
+                )
+            )
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 if (pinnedId != null) {
                     DropdownMenuItem(

@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
@@ -19,11 +20,14 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.surffountain.browser.browser.BrowserViewModel
+import com.surffountain.browser.data.cache.FaviconCache
 import com.surffountain.browser.data.preferences.AppTheme
 import com.surffountain.browser.settings.SettingsViewModel
+import com.surffountain.browser.ui.components.LocalFaviconLoader
 import com.surffountain.browser.ui.navigation.SurfFountainNavGraph
 import com.surffountain.browser.ui.theme.SurfFountainTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
  * The one and only Activity. Everything else is a Compose destination in
@@ -36,6 +40,10 @@ class MainActivity : ComponentActivity() {
     // Same instance the nav graph gets from hiltViewModel(): both are scoped
     // to this Activity.
     private val browserViewModel: BrowserViewModel by viewModels()
+
+    /** Supplies site icons to every screen through LocalFaviconLoader. */
+    @Inject
+    lateinit var faviconCache: FaviconCache
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Must run before super.onCreate() per the splashscreen library's
@@ -74,7 +82,9 @@ class MainActivity : ComponentActivity() {
             }
 
             SurfFountainTheme(darkTheme = darkTheme) {
-                SurfFountainNavGraph()
+                CompositionLocalProvider(LocalFaviconLoader provides faviconCache) {
+                    SurfFountainNavGraph()
+                }
             }
         }
     }

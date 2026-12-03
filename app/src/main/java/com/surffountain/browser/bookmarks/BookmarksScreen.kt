@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.surffountain.browser.R
+import com.surffountain.browser.ui.components.SiteIcon
 import com.surffountain.browser.data.local.entity.BookmarkEntity
 import com.surffountain.browser.ui.util.AdaptiveContentWidth
 
@@ -68,6 +69,7 @@ fun BookmarksScreen(
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(bookmarks, key = { it.id }) { bookmark ->
                     ListItem(
+                        leadingContent = { SiteIcon(url = bookmark.url, label = bookmark.title, size = 40.dp) },
                         headlineContent = {
                             Text(bookmark.title.ifBlank { bookmark.url }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },

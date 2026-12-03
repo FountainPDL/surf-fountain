@@ -22,7 +22,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.unit.dp
 import com.surffountain.browser.R
+import com.surffountain.browser.ui.components.SiteIcon
 import com.surffountain.browser.ui.util.AdaptiveContentWidth
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,6 +65,7 @@ fun HistoryScreen(
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(history, key = { it.id }) { entry ->
                     ListItem(
+                        leadingContent = { SiteIcon(url = entry.url, label = entry.title, size = 40.dp) },
                         headlineContent = {
                             Text(entry.title.ifBlank { entry.url }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },

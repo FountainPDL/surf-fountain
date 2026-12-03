@@ -167,7 +167,7 @@ class BrowserViewModel @Inject constructor(
                 url = entity.url,
                 title = entity.title,
                 isPrivate = entity.isPrivate,
-                favicon = faviconCache.load(host),
+                favicon = faviconCache.loadCached(host),
                 webViewState = if (isHomeUrl(entity.url)) null else withContext(Dispatchers.IO) {
                     tabStateStore.load(entity.id)
                 }
@@ -321,6 +321,14 @@ class BrowserViewModel @Inject constructor(
         if (url == BLANK_URL) return
         updateTab(tabId) { it.copy(url = url, isLoading = false, progress = 100, title = title ?: it.title) }
         persistTabs()
+        // Pages that never announce an icon (or whose icon was not captured) still get one,
+        // fetched from the site itself; it also fills the bookmark, history and shortcut lists.
+        val iconHost = hostOf(url)
+        if (iconHost.isNotBlank() && _tabs.value.firstOrNull { it.id == tabId }?.favicon == null) {
+            viewModelScope.launch {
+                faviconCache.load(iconHost)?.let { icon -> updateTab(tabId) { it.copy(favicon = icon) } }
+            }
+        }
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
         // WebViewClient.onPageFinished genuinely fires more than once for a
         // single page a human would call "one visit" — once per iframe, and
